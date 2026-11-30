@@ -97,7 +97,7 @@ store already holds and sends only what is missing, because a measurement may be
 and a re-sent month would be refused in full. It reads the public `/summary` as well as
 `/admin`, on the same client: the API gates that surface on `Api:AccessToken` rather than
 `Api:AdminToken`, and this deployment gives both the same value. `metrics/backfill.py` recovers
-`datasets_crawled`, the one measure with history behind it, and is dispatch-only.
+`datasets_crawled`, the one measure with history behind it; it has no workflow and is run by hand on the rare month the capture misses.
 `docs/metrics-capture-job.md` is the full account.
 
 The sidebar's **Ecosystem** section (between Overview and Availability) holds pages about the

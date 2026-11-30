@@ -145,13 +145,25 @@ token.
 
 ## The backfill
 
-`python -m stewards.metrics.backfill` recovers `datasets_crawled` for the months before the
-capture started running. From the Actions tab it is **Backfill the crawl figure**, dispatch
-only — there is no schedule, because once it has caught up the monthly job keeps the series
-going.
+`python -m stewards.metrics.backfill` recovers `datasets_crawled` for months the capture did
+not run for. It has already been run for the months before the capture existed, so there is
+normally nothing for it to do — it is kept for a month the monthly job misses altogether,
+where it is the only way to recover the one figure that can be recovered.
+
+```bash
+ADMIN_API_BASE_URL=… ADMIN_API_TOKEN=… uv run python -m stewards.metrics.backfill --dry-run
+```
+
+It has no workflow of its own: there is no schedule to run it on, and a job run by hand every
+year or two is not worth a scheduled-workflow file.
 
 It is safe to run twice: months already captured are left alone, and a month still in
-progress is left to the monthly capture. It needs only the admin token.
+progress is left to the monthly capture.
+
+Do not reach for `--period` on the monthly capture to recover an old month. That would stamp
+**today's** quality, activity and estate figures onto a month that has passed, which is worse
+than leaving the gap. Only the crawl figure is a genuine month aggregate the API can still
+recompute.
 
 ## Adding a measurement
 
