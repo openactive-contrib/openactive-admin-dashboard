@@ -15,7 +15,13 @@ from stewards.api.models import MetricMeasurement
 from stewards.metrics import __main__ as runner
 
 BASE = "https://admin.test"
-ENV = {"ADMIN_API_BASE_URL": f"{BASE}/", "ADMIN_API_TOKEN": "admin-token"}
+ENV = {
+    "ADMIN_API_BASE_URL": f"{BASE}/",
+    "ADMIN_API_TOKEN": "admin-token",
+    "ANALYTICS_API_TOKEN": "analytics-token",
+}
+#: The same deployment with the public surface's token left unset.
+ENV_NO_ANALYTICS = {k: v for k, v in ENV.items() if k != "ANALYTICS_API_TOKEN"}
 DECEMBER = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
 NOVEMBER = date(2026, 11, 1)
 SNAPSHOTS = f"{BASE}/admin/metric-snapshots"
@@ -151,16 +157,50 @@ def test_a_clean_run_captures_the_month() -> None:
 
 
 @respx.mock
-def test_the_two_summaries_are_read_as_two_resources() -> None:
-    """Same word, two surfaces. Routing them to one path would capture the fleet summary
-    twice and lose the facility count."""
+def test_each_surface_is_read_with_its_own_token() -> None:
+    """Same word, two surfaces, two tokens. The admin token on the public surface is a 403,
+    which is what the live API answered before this was split back out."""
     mock_api(respx.mock)
     respx.post(SNAPSHOTS).respond(201, json=load_sample("metric_snapshots"))
 
     runner.run(ENV, now=DECEMBER)
 
+    by_path = {call.request.url.path: call.request.url.params["token"] for call in respx.calls}
+    assert {"/summary", "/admin/summary"} <= by_path.keys()
+    assert by_path["/admin/summary"] == "admin-token"
+    assert by_path["/summary"] == "analytics-token"
+
+
+@respx.mock
+def test_without_the_analytics_token_the_month_is_still_captured() -> None:
+    """The facility count is the only figure behind that token, so its absence costs one
+    measurement and names itself. Abandoning the month would lose it for good."""
+    mock_api(respx.mock)
+    respx.post(SNAPSHOTS).respond(201, json=load_sample("metric_snapshots"))
+
+    assert runner.run(ENV_NO_ANALYTICS, now=DECEMBER) == 1
+
     paths = {call.request.url.path for call in respx.calls}
-    assert {"/summary", "/admin/summary"} <= paths
+    assert "/summary" not in paths
+    assert "/admin/summary" in paths
+    captured = json.loads(
+        next(c.request for c in respx.calls if c.request.method == "POST").content
+    )
+    sources = {row["source"] for row in captured}
+    assert "analytics_summary" not in sources
+    assert {"feed_quality", "activity_coverage", "summary"} <= sources
+
+
+@respx.mock
+def test_the_missing_analytics_token_is_named_in_the_report(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    mock_api(respx.mock)
+    respx.post(SNAPSHOTS).respond(201, json=load_sample("metric_snapshots"))
+
+    runner.run(ENV_NO_ANALYTICS, now=DECEMBER)
+
+    assert "ANALYTICS_API_TOKEN is not set" in capsys.readouterr().out
 
 
 @respx.mock
@@ -232,7 +272,10 @@ def _every_field() -> list[tuple[str, str]]:
     with respx.mock:
         mock_api(respx.mock)
         collected = runner.collect(
-            runner.StewardsClient(runner.admin_settings(ENV)), NOVEMBER, date(2026, 12, 1)
+            runner.StewardsClient(runner.admin_settings(ENV)),
+            NOVEMBER,
+            date(2026, 12, 1),
+            runner.StewardsClient(runner.analytics_settings(ENV)),
         )
     return [(m.source, m.field) for m in collected.measurements]
 
