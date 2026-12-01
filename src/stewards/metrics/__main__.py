@@ -139,12 +139,17 @@ def collect(
         except ApiError as exc:
             failures.append(f"{name}: {exc}")
 
-    read(
-        "feed quality",
-        lambda: measurements.feed_quality_measurements(
-            period, _fetch_quality(QUALITY_MONITOR_ID, client, as_of=today)
-        ),
-    )
+    def quality_measurements() -> tuple[MetricMeasurement, ...]:
+        # One read serves both: the compliance verdicts are judged from the same quality
+        # snapshot, so reading it twice could only let the two disagree.
+        response = _fetch_quality(QUALITY_MONITOR_ID, client, as_of=today)
+        return (
+            *measurements.feed_quality_measurements(period, response),
+            *measurements.schema_compliance_measurements(period, response),
+        )
+
+    read("feed quality", quality_measurements)
+
     read(
         "activity coverage",
         lambda: measurements.activity_measurements(
