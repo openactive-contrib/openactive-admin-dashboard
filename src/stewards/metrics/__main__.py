@@ -11,9 +11,11 @@ A month already captured in full writes nothing and exits 0; that is what the re
 schedule is for.
 
 Reads `ADMIN_API_BASE_URL` and `ADMIN_API_TOKEN` from the environment, the same two the
-other jobs use. Writes a markdown report to `$GITHUB_STEP_SUMMARY` when that is set. Exits
-1 when a read failed, when a write was rejected, or when the period is one that cannot be
-captured.
+other jobs use, and `ANALYTICS_API_TOKEN` for the public `/summary`. That last one holds a
+different value and only the facility count needs it, so a run without it captures
+everything else and names the gap rather than abandoning the month. Writes a markdown
+report to `$GITHUB_STEP_SUMMARY` when that is set. Exits 1 when a read failed, when a write
+was rejected, or when the period is one that cannot be captured.
 """
 
 from __future__ import annotations
@@ -28,9 +30,10 @@ from pathlib import Path
 
 import httpx
 
-from stewards.alerts.__main__ import TIMEOUT, MissingConfig, admin_settings
+from stewards.alerts.__main__ import TIMEOUT, MissingConfig, _require, admin_settings
 from stewards.alerts.evaluate import uk_today
 from stewards.api.client import StewardsClient
+from stewards.api.endpoints import Style
 from stewards.api.errors import ApiConflict, ApiError
 from stewards.api.models import MetricMeasurement
 from stewards.api.repository import (
@@ -43,6 +46,7 @@ from stewards.api.repository import (
     _fetch_quality,
     _fetch_summary,
 )
+from stewards.config import Settings
 from stewards.metrics import measurements
 
 ACTIVITY_MONITOR_ID = "activity_coverage"
@@ -50,6 +54,37 @@ ACTIVITY_MONITOR_ID = "activity_coverage"
 
 class PeriodRefused(RuntimeError):
     """The month asked for is not one that can be captured."""
+
+
+def analytics_settings(env: Mapping[str, str]) -> Settings:
+    """The public surface: the same service, a different token.
+
+    The API checks `/summary` against `Api:AccessToken` and the `/admin` routes against
+    `Api:AdminToken`. They are two settings holding two values, so the public read needs a
+    client of its own rather than a parameter on the admin one.
+    """
+    return Settings(
+        api_base_url=_require(env, "ADMIN_API_BASE_URL").rstrip("/"),
+        api_token=_require(env, "ANALYTICS_API_TOKEN"),
+        api_style=Style.ADMIN,
+        api_token_param="token",
+    )
+
+
+def analytics_client(
+    env: Mapping[str, str], api_transport: httpx.BaseTransport | None = None
+) -> StewardsClient | None:
+    """The client for the public surface, or `None` when its token is not configured.
+
+    A missing token is not fatal. It costs the facility count and nothing else, named in
+    the report, rather than abandoning a month whose other figures read perfectly well —
+    and a month that goes uncaptured cannot be recovered afterwards.
+    """
+    try:
+        settings = analytics_settings(env)
+    except MissingConfig:
+        return None
+    return StewardsClient(settings, api_transport, TIMEOUT)
 
 
 def previous_month(today: date) -> date:
@@ -80,12 +115,20 @@ class Collected:
     failures: tuple[str, ...]
 
 
-def collect(client: StewardsClient, period: date, today: date) -> Collected:
+def collect(
+    client: StewardsClient,
+    period: date,
+    today: date,
+    analytics: StewardsClient | None = None,
+) -> Collected:
     """Every measurement the month needs, carrying on past a read that fails.
 
     A failed read costs its own measurements and nothing else: the rest are still captured,
     and the next run fills the gap. The alternative — abandoning the month because one
     endpoint was down — risks losing it altogether.
+
+    `analytics` is the public surface's client, which only the facility count needs. Pass
+    `None` when its token is not configured and that one read is recorded as a failure.
     """
     rows: list[MetricMeasurement] = []
     failures: list[str] = []
@@ -112,13 +155,19 @@ def collect(client: StewardsClient, period: date, today: date) -> Collected:
         "fleet summary",
         lambda: measurements.summary_measurements(period, _fetch_summary(client, as_of=today)),
     )
-    # The public surface, not `/admin`. The API checks it against `Api:AccessToken` rather
-    # than `Api:AdminToken`, but this deployment gives both the same value, so it rides on
-    # the same client.
-    read(
-        "analytics summary",
-        lambda: measurements.analytics_measurements(period, _fetch_analytics_summary(client)),
-    )
+    # The public surface, not `/admin`, and it answers to the other token. Named as a
+    # failure when that token is absent, so the report says the facility count is missing
+    # instead of quietly leaving it out.
+    if analytics is None:
+        failures.append("analytics summary: ANALYTICS_API_TOKEN is not set")
+    else:
+        public = analytics
+        read(
+            "analytics summary",
+            lambda: measurements.analytics_measurements(
+                period, _fetch_analytics_summary(public)
+            ),
+        )
     read(
         "ecosystem growth",
         lambda: measurements.ecosystem_measurements(
@@ -225,9 +274,10 @@ def run(
     check_period(month, today)
 
     client = StewardsClient(admin_settings(env), api_transport, TIMEOUT)
+    analytics = analytics_client(env, api_transport)
     problems: list[str] = []
     try:
-        collected = collect(client, month, today)
+        collected = collect(client, month, today, analytics)
         try:
             stored = _fetch_metric_snapshots(client, start=month, end=month).data
         except ApiError as exc:
@@ -240,6 +290,8 @@ def run(
             problems = capture(client, batch)
     finally:
         client.close()
+        if analytics is not None:
+            analytics.close()
 
     text = report(month, collected, batch, dry_run=dry_run, problems=problems)
     print(text)

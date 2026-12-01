@@ -130,18 +130,19 @@ a capture cannot be undone: the run prints the measurements it would store and w
 nothing. **period** takes the first day of a month, and defaults to the month just ended.
 
 ```bash
-ADMIN_API_BASE_URL=… ADMIN_API_TOKEN=… uv run python -m stewards.metrics --dry-run
+ADMIN_API_BASE_URL=… ADMIN_API_TOKEN=… ANALYTICS_API_TOKEN=… \
+  uv run python -m stewards.metrics --dry-run
 ```
 
-The job needs no secrets beyond the `ADMIN_API_BASE_URL` and `ADMIN_API_TOKEN` the other two
-jobs already use.
+`ANALYTICS_API_TOKEN` is the public surface's token, and the only secret this job needs beyond
+the two the other jobs already use. The API gates `/summary` on `Api:AccessToken` and the
+`/admin` routes on `Api:AdminToken`: two settings holding two values, so the admin token
+answers 403 there. They are not interchangeable, which a dry run on 2026-11-30 established
+the hard way.
 
-One thing to know if the deployment ever changes: the public `/summary` is gated on the API's
-`Api:AccessToken` while `/admin` is gated on `Api:AdminToken`. They are two settings, and this
-deployment gives them the same value, which is why one client reads both. A deployment that
-sets them differently would answer 403 on the public read — costing the facility count and
-nothing else, named in the run summary — and would need a second client built with the other
-token.
+**Leaving it unset costs one figure, not the month.** The facility count is the only thing
+behind that token, so a run without it captures everything else, names the gap under "Reads
+that failed" and exits 1. Set the secret and the next run inside the window fills it.
 
 ## The backfill
 
