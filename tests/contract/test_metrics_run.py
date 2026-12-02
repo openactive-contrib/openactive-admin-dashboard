@@ -154,6 +154,8 @@ def test_a_clean_run_captures_the_month() -> None:
     assert ("activity_coverage", "linked_percentage") in fields
     assert ("summary", "past_threshold_single_feed_stall") in fields
     assert ("analytics_summary", "number_of_facilities") in fields
+    assert ("schema_compliance", "feeds_passing") in fields
+    assert ("schema_compliance", "feeds_no_missing_required") in fields
 
 
 @respx.mock

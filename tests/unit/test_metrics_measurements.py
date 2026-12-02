@@ -19,6 +19,7 @@ from stewards.api.models import (
     SummaryResponse,
 )
 from stewards.metrics import measurements
+from stewards.monitors.schema_compliance import KEY_FIELDS
 
 PERIOD = date(2026, 11, 1)
 META = {"snapshot_date": "2026-11-30", "generated_at": "2026-12-01T07:00:00Z"}
@@ -264,3 +265,60 @@ def test_a_month_the_series_does_not_reach_stores_nothing() -> None:
 def test_an_empty_growth_series_stores_nothing() -> None:
     response = EcosystemGrowthResponse.model_validate({"data": [], "meta": META})
     assert measurements.ecosystem_measurements(PERIOD, response) == ()
+
+
+# --- schema compliance ---------------------------------------------------------------------
+
+
+def compliance(*feeds: dict[str, Any]) -> tuple[MetricMeasurement, ...]:
+    response = FeedQualityResponse.model_validate({"data": list(feeds), "meta": META})
+    return measurements.schema_compliance_measurements(PERIOD, response)
+
+
+#: A feed that passes: a version, nothing required missing, every key field covered.
+PASSING = {
+    "feed_id": "pass",
+    "feed_version": "V2.0",
+    "completeness": dict.fromkeys(KEY_FIELDS, 100),
+}
+
+
+def test_the_real_snapshot_stores_each_verdict_count() -> None:
+    response = FeedQualityResponse.model_validate(load_sample("feed_quality_quality"))
+    rows = measurements.schema_compliance_measurements(PERIOD, response)
+
+    assert {row.field: row.value for row in rows} == {
+        "feeds_checked": 15,
+        "feeds_passing": 0,
+        "feeds_warning": 14,
+        "feeds_failing": 1,
+        "feeds_no_missing_required": 14,
+    }
+    assert all(row.source == "schema_compliance" for row in rows)
+    assert all(row.snapshot_date == date(2026, 8, 21) for row in rows)
+
+
+def test_each_count_is_out_of_the_feeds_checked() -> None:
+    rows = compliance(PASSING)
+    assert value_of(rows, "feeds_checked").denominator is None
+    assert value_of(rows, "feeds_passing").denominator == 1
+
+
+def test_a_feed_the_page_passes_is_stored_as_passing() -> None:
+    rows = compliance(PASSING)
+    assert value_of(rows, "feeds_passing").value == 1
+    assert value_of(rows, "feeds_failing").value == 0
+
+
+def test_a_missing_required_field_fails_and_is_not_counted_as_complete() -> None:
+    failing = {**PASSING, "feed_id": "fail", "missing_required_fields": {"Event": ["name"]}}
+    rows = compliance(PASSING, failing)
+    assert value_of(rows, "feeds_failing").value == 1
+    assert value_of(rows, "feeds_no_missing_required").value == 1
+
+
+def test_an_empty_snapshot_stores_zeros_out_of_zero() -> None:
+    """No feeds assessed is a real zero here: the read answered, and listed nothing."""
+    rows = compliance()
+    assert value_of(rows, "feeds_checked").value == 0
+    assert value_of(rows, "feeds_passing").denominator == 0

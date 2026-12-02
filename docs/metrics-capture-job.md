@@ -33,7 +33,7 @@ One row per `(period, source, field)`:
 | Field | Meaning |
 |---|---|
 | `period` | The month the figure describes, as its first day, e.g. `2026-11-01` |
-| `source` | Which read it came from: `feed_quality`, `activity_coverage`, `summary`, `analytics_summary`, `ecosystem_growth` |
+| `source` | Which read it came from: `feed_quality`, `activity_coverage`, `summary`, `analytics_summary`, `ecosystem_growth`, `schema_compliance` |
 | `field` | The field within that read |
 | `value` | The figure. Counts and rates share the column |
 | `denominator` | What `value` is out of, for a rate or a weighted mean. Null for a plain count |
@@ -53,6 +53,7 @@ back as "not available".
 | Source | Read | Fields |
 |---|---|---|
 | `feed_quality` | `/admin/feed-quality` | the fleet totals, and every completeness field twice |
+| `schema_compliance` | `/admin/feed-quality` (the same read) | feeds checked, and how many pass, warn and fail the Schema compliance page's check, plus feeds with no required field missing |
 | `activity_coverage` | `/admin/activity-coverage/summary` | the opportunity counts, and both the labelled and the linked share |
 | `summary` | `/admin/summary` | the estate counts, and one row per monitor behind the critical-error measure |
 | `analytics_summary` | `/summary` on the public surface | the national figures, including the facility count |

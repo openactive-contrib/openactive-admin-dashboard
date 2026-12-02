@@ -19,6 +19,7 @@ than summed, so the measure can be redefined without losing the months already c
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from datetime import date
 
@@ -28,8 +29,11 @@ from stewards.api.models import (
     EcosystemGrowthResponse,
     FeedQualityResponse,
     MetricMeasurement,
+    SchemaComplianceSnapshot,
     SummaryResponse,
 )
+from stewards.monitors import schema_compliance
+from stewards.monitors.schema_compliance import Verdict
 
 #: `source` on a stored row: which read the figure came from.
 FEED_QUALITY = "feed_quality"
@@ -37,6 +41,7 @@ ACTIVITY_COVERAGE = "activity_coverage"
 SUMMARY = "summary"
 ANALYTICS_SUMMARY = "analytics_summary"
 ECOSYSTEM_GROWTH = "ecosystem_growth"
+SCHEMA_COMPLIANCE = "schema_compliance"
 
 #: Decimal places on a computed rate. The payload's own figures are stored as sent.
 PRECISION = 4
@@ -177,6 +182,47 @@ def feed_quality_measurements(
         )
     )
     return tuple(rows)
+
+
+def schema_compliance_measurements(
+    period: date, response: FeedQualityResponse
+) -> tuple[MetricMeasurement, ...]:
+    """How many assessed feeds pass, warn and fail the dashboard's compliance check.
+
+    Built from the quality response the run has already read, and judged by the same
+    rules as the Schema compliance age, so the stored figures and the page agree.
+    Custom properties are left out: the page shows them, but they play no part in the
+    verdict.
+
+    The verdict counts are the dashboard's own judgement, not a field the API sent, so a
+    later change to those rules cannot be replayed over past months.
+    `feeds_no_missing_required` is stored beside them for that reason: it rests only on
+    the assessor's own presence check, and means the same whatever the rules become.
+    """
+    rows = schema_compliance.build_rows(SchemaComplianceSnapshot(quality=response))
+    total = len(rows)
+    verdicts = Counter(row.verdict for row in rows)
+    snapshot = response.meta.snapshot_date
+    counts = {
+        "feeds_passing": verdicts[Verdict.PASS],
+        "feeds_warning": verdicts[Verdict.WARNING],
+        "feeds_failing": verdicts[Verdict.FAIL],
+        "feeds_no_missing_required": sum(row.missing_required_count == 0 for row in rows),
+    }
+    return (
+        measure(period, SCHEMA_COMPLIANCE, "feeds_checked", total, snapshot_date=snapshot),
+        *(
+            measure(
+                period,
+                SCHEMA_COMPLIANCE,
+                field,
+                count,
+                denominator=total,
+                snapshot_date=snapshot,
+            )
+            for field, count in counts.items()
+        ),
+    )
 
 
 def activity_measurements(
