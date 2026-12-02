@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
-from types import SimpleNamespace
+from datetime import date
 
-import httpx
 import pytest
 
 from stewards.api.models import MetricSnapshotRow
@@ -14,7 +12,6 @@ from stewards.metrics.register import Unit, get_measure
 
 NOV = date(2026, 11, 1)
 OCT = date(2026, 10, 1)
-ENV = {"ADMIN_API_BASE_URL": "https://api.example", "ADMIN_API_TOKEN": "t"}
 
 
 def row(period, source, field, value, denominator=None):
@@ -92,41 +89,3 @@ def test_slack_summary(results):
 def test_kpi6_line_is_flagged():
     line = report._slack_line(evaluate(ROWS, NOV, [get_measure("KPI6")])[0])
     assert line.startswith(":warning:")
-
-
-def _fake_store(monkeypatch) -> None:
-    monkeypatch.setattr(
-        report, "_fetch_metric_snapshots", lambda *a, **k: SimpleNamespace(data=tuple(ROWS))
-    )
-
-
-def test_dry_run_posts_nothing(monkeypatch, capsys):
-    _fake_store(monkeypatch)
-    code = report.run(ENV, now=datetime(2026, 12, 2, tzinfo=UTC), dry_run=True)
-    assert code == 0
-    out = capsys.readouterr().out
-    assert "KPI report for November 2026" in out
-    assert "period," in out
-
-
-def test_run_posts_to_slack(monkeypatch):
-    _fake_store(monkeypatch)
-    sent = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        sent.append(json.loads(request.content))
-        return httpx.Response(200, text="ok")
-
-    code = report.run(
-        {**ENV, "SLACK_WEBHOOK_URL": "https://hooks.example/x"},
-        now=datetime(2026, 12, 2, tzinfo=UTC),
-        slack_transport=httpx.MockTransport(handler),
-    )
-    assert code == 0
-    assert len(sent) == 1
-
-
-def test_needs_a_webhook_unless_dry_run(monkeypatch):
-    _fake_store(monkeypatch)
-    with pytest.raises(report.MissingConfig):
-        report.run(ENV, now=datetime(2026, 12, 2, tzinfo=UTC))

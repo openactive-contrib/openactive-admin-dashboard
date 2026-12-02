@@ -18,11 +18,11 @@ API repository. This page explains how the dashboard works them out and reports 
    measure, so the report and the KPI page cannot disagree.
 3. **Evaluate.** `src/stewards/metrics/evaluate.py` turns stored rows into one figure per
    measure for a month, with the change from the month before and whether it is on target.
-4. **Report.** `python -m stewards.metrics.report` posts the month to Slack and writes the
-   report to the run summary.
+4. **Report.** `src/stewards/metrics/report.py` builds the Markdown, the CSV and the Slack
+   message from those results. The KPI page offers the Markdown and CSV as downloads; the
+   capture job posts the Slack message once the month is stored.
 
-The report reads only the store, never the live endpoints. You can rerun it for any past
-month and it gives the same figures.
+Everything reads only the store, never the live endpoints, so a past month always shows the same figures.
 
 ## Tracked measures
 
@@ -62,27 +62,16 @@ every tracked field is one the capture stores.
 - **Data from** shows the oldest snapshot date among the inputs, so stale data shows up.
 - **On target** respects direction. CM13 counts down.
 
-## Running the report
-
-```
-python -m stewards.metrics.report [--period YYYY-MM-01] [--dry-run]
-```
-
-It needs `ADMIN_API_BASE_URL` and `ADMIN_API_TOKEN`, plus `SLACK_WEBHOOK_URL` unless you use
-`--dry-run`. `DASHBOARD_URL` is optional. `--period` defaults to last month. `--dry-run`
-prints the report and posts nothing.
-
 ## Outputs
 
-| Output | What it holds | For |
+| Output | What it holds | Where |
 |---|---|---|
-| Slack | Each tracked measure with its change, flagged when off target | The monthly nudge |
-| Run summary | KPI and CM tables, the not-tracked list, the month's CSV row | The full record |
-| KPI page | Tiles, history, and a **Download CSV** button for every month | Browsing and spreadsheets |
+| Slack | Each tracked measure with its change, flagged when off target, and a link to the page | Posted monthly after capture |
+| Markdown | KPI and CM tables, and the not-tracked list | Download on the KPI page |
+| CSV | One row per month, one column per tracked measure | Download on the KPI page |
 
 The CSV has one row per month and one column per tracked measure. Missing values are
-blank. The job keeps no CSV file: the page builds the download from the store when you
-click, so it is always current.
+blank. Nothing keeps a file: the page builds each download from the store when you click, so it is always current.
 
 ## Open questions
 
