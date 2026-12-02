@@ -115,7 +115,6 @@ def test_the_measures_waiting_on_something_are_the_documented_ones() -> None:
         "KPI11": Status.BLOCKED,
         "CM3": Status.NEEDS_LIST,
         "CM4": Status.NEEDS_LIST,
-        "CM5": Status.NEEDS_API,
         "CM16": Status.BLOCKED,
         "CM19": Status.BLOCKED,
     }

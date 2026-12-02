@@ -164,12 +164,17 @@ MEASURES: tuple[Measure, ...] = (
         Status.NEEDS_LIST,
         "Waiting on the priority places, as ONS district codes.",
     ),
-    _not_tracked(
+    Measure(
         "CM5",
         "Opportunities with accessibility information",
         Kind.CRITICAL,
-        Status.NEEDS_API,
-        "Needs an opportunities-by-field-presence endpoint.",
+        Unit.PERCENT,
+        Status.TRACKED,
+        (Source(m.FEED_QUALITY, "completeness_accessibility_support_weighted"),),
+        note=(
+            "Share of future opportunities with accessibility support, weighted by "
+            "volume. Counts that one field, not accessibility in any field."
+        ),
     ),
     Measure(
         "CM6",
