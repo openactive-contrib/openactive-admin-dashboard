@@ -20,7 +20,6 @@ from stewards.monitors.publisher_notifications import (
     PUBLISHER_LINK_TEXT,
     STATUSES,
     alert_reasons,
-    alerts_badge,
     apply_edits,
     apply_filters,
     attention_label,
@@ -29,6 +28,7 @@ from stewards.monitors.publisher_notifications import (
     has_alert,
     importance_text,
     needs_seasonal_check,
+    open_badge,
     platform_label,
     problem_alert,
     problem_frame,
@@ -310,9 +310,21 @@ def test_a_row_with_no_dataset_url_is_a_bare_fragment_of_its_name() -> None:
 
 
 def test_summary_nulls_read_as_em_dash_not_zero() -> None:
-    stats = summary_stats(PublisherNotificationSummary(alerts=0))
-    assert stats[0] == ("need attention", "0", Tone.GREEN)
+    stats = summary_stats(PublisherNotificationSummary(open=0))
+    assert stats[0] == ("open", "0", Tone.GREY)
     assert stats[1][1] == EMPTY
+
+
+def test_summary_cards_are_the_statuses_without_need_attention() -> None:
+    stats = summary_stats(PublisherNotificationSummary(resolved=3, alerts=9))
+    assert [label for label, _, _ in stats] == [
+        "open",
+        "in progress",
+        "resolved",
+        "never contacted",
+        "closed",
+    ]
+    assert stats[2] == ("resolved", "3", Tone.GREEN)
 
 
 def test_problem_frame_marks_past_threshold() -> None:
@@ -367,6 +379,79 @@ def test_a_resolved_problem_alerts_until_the_publisher_is_told(
     assert (
         "Dataset-wide stalls resolved on 2026-10-12: let the publisher know" in reasons
     ) is expected
+
+
+def test_a_resolved_problem_on_an_open_row_does_not_ask_to_tell_the_publisher() -> None:
+    waiting = row(
+        status="open",
+        problems=[resolved("dataset_stall", 30, "2026-10-12")],
+        date_contacted="2026-10-11",
+    )
+    assert resolution_alert(waiting.problems[0], waiting) is None
+    assert alert_reasons(waiting, TODAY) == ()
+
+
+@pytest.mark.parametrize(
+    ("contacted", "expected"),
+    [
+        (None, False),
+        ("2026-10-11", True),
+        ("2026-10-12", False),
+    ],
+)
+def test_a_resolved_row_asks_to_tell_the_publisher_only_once_they_were_contacted(
+    contacted: str | None, expected: bool
+) -> None:
+    waiting = row(
+        status="resolved",
+        problems=[resolved("dataset_stall", 30, "2026-10-12")],
+        date_contacted=contacted,
+    )
+    assert (resolution_alert(waiting.problems[0], waiting) is not None) is expected
+    assert has_alert(waiting, TODAY) is expected
+
+
+def test_a_resolved_row_is_never_due_for_contact_or_follow_up() -> None:
+    for contacted in (None, "2026-09-01"):
+        quiet = row(status="resolved", date_contacted=contacted)
+        assert alert_reasons(quiet, TODAY) == ()
+
+
+def test_a_resolved_row_is_listed_without_show_closed() -> None:
+    rows = [row(id="pn_r", status="resolved"), row(id="pn_c", status="closed")]
+    assert [r.id for r in apply_filters(rows)] == ["pn_r"]
+    assert [r.id for r in apply_filters(rows, status="resolved")] == ["pn_r"]
+
+
+def test_a_steward_can_choose_resolved() -> None:
+    assert STATUSES == ("open", "in_progress", "resolved", "closed", "excluded")
+    body, errors = edit(status="resolved")
+    assert errors == []
+    assert body is not None
+    assert body.status == "resolved"
+
+
+def test_an_excluded_row_is_hidden_like_a_closed_one() -> None:
+    rows = [row(id="pn_x", status="excluded"), row(id="pn_o", status="open")]
+    assert [r.id for r in apply_filters(rows)] == ["pn_o"]
+    assert [r.id for r in apply_filters(rows, show_closed=True)] == ["pn_x", "pn_o"]
+    assert [r.id for r in apply_filters(rows, status="excluded", show_closed=True)] == ["pn_x"]
+
+
+def test_an_excluded_row_never_alerts() -> None:
+    quiet = row(
+        status="excluded",
+        date_contacted=None,
+        problems=[problem("dataset_stall", 30), resolved("dataset_stall", 3, "2026-10-12")],
+    )
+    assert alert_reasons(quiet, TODAY) == ()
+
+
+def test_a_steward_can_choose_excluded() -> None:
+    body, errors = edit(status="excluded")
+    assert errors == []
+    assert body is not None
+    assert body.status == "excluded"
 
 
 def test_an_unresolved_problem_has_no_resolution_alert() -> None:
@@ -464,18 +549,14 @@ def test_notes_at_the_limit_are_allowed() -> None:
     assert body is not None
 
 
-def test_statuses_are_the_workflow_three() -> None:
-    assert STATUSES == ("open", "in_progress", "closed")
-
-
 # --- sidebar ------------------------------------------------------------------------------
 
 
-def test_alerts_badge_is_a_red_count() -> None:
-    badge = alerts_badge(PublisherNotificationSummary(alerts=1200))
+def test_open_badge_is_a_red_count_of_open_rows() -> None:
+    badge = open_badge(PublisherNotificationSummary(open=1200, alerts=3))
     assert badge == NavBadge("1,200", Tone.RED)
 
 
-@pytest.mark.parametrize("alerts", [0, None])
-def test_no_badge_when_nothing_needs_attention(alerts: int | None) -> None:
-    assert alerts_badge(PublisherNotificationSummary(alerts=alerts)) is None
+@pytest.mark.parametrize("count", [0, None])
+def test_no_badge_when_no_row_is_open(count: int | None) -> None:
+    assert open_badge(PublisherNotificationSummary(open=count, alerts=5)) is None

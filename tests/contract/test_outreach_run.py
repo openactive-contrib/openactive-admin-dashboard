@@ -252,6 +252,13 @@ def test_the_report_lists_findings_held_back(capsys: pytest.CaptureFixture[str])
                 BRAVO_ROW,
                 resolved_row,
                 {**BRAVO_ROW, "id": "pn_bad", "publisher_id": "pub_bad", "problems": {"x": 1}},
+                {
+                    **BRAVO_ROW,
+                    "id": "pn_alpha_offboarding",
+                    "publisher_id": "pub_alpha",
+                    "status": "excluded",
+                    "dataset_url": STALL["detail"]["dataset_url"],
+                },
             ]
         )
     )
@@ -260,7 +267,8 @@ def test_the_report_lists_findings_held_back(capsys: pytest.CaptureFixture[str])
 
     out = capsys.readouterr().out
     assert "already on pn_bravo" in out
-    assert "update, all resolved" in out
+    assert "excluded on pn_alpha_offboarding" in out
+    assert "update, set Resolved" in out
     assert "Left alone, problems unreadable: pn_bad" in out
 
 

@@ -123,7 +123,13 @@ def report(plan: Plan, today: date, *, dry_run: bool, failures: Sequence[str] = 
                     "| - | - | - |"
                 )
             else:
-                verb = "update, all resolved" if action.resolved else "update"
+                verb = (
+                    "update, set Resolved"
+                    if action.resolved
+                    else "update, reopened"
+                    if action.reopened
+                    else "update"
+                )
                 lines.append(
                     f"| {action.publisher_name} | {action.body.id} | {verb} | {added} "
                     f"| {action.refreshed} | {action.stamped} | {action.dropped} |"

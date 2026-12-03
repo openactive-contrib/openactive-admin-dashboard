@@ -18,7 +18,7 @@ from stewards.components.overview_page import tile_cards
 from stewards.components.surface import inject_card_styles
 from stewards.config import ConfigError, get_settings
 from stewards.monitors.overview import NavBadge, nav_badges
-from stewards.monitors.publisher_notifications import alerts_badge
+from stewards.monitors.publisher_notifications import open_badge
 from stewards.monitors.registry import Source, monitor_ids
 
 st.set_page_config(
@@ -56,7 +56,7 @@ def _notification_badge() -> NavBadge | None:
         summary = repository.fetch_publisher_notification_summary().data
     except ApiError:
         return None
-    return alerts_badge(summary)
+    return open_badge(summary)
 
 
 def main() -> None:

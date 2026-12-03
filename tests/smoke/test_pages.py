@@ -551,7 +551,7 @@ def test_overview_has_no_threshold_banner() -> None:
 
 
 def test_overview_kpis_match_the_notification_list() -> None:
-    """Open incidents and past contact threshold are the list's "open" and "need attention"."""
+    """Open incidents and past contact threshold are the list's "open" and "alerts" counts."""
     markdown = [m.value for m in run("00_overview.py").markdown]
     # The summary fixture says open 2, alerts 2; /summary's own figures differ.
     open_at = markdown.index("OPEN INCIDENTS")

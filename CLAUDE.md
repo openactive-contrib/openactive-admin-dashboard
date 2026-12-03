@@ -246,7 +246,12 @@ tests/
    column, so a save always starts from `PublisherNotification.to_body()` and changes only the
    form's five fields; `problems` goes back exactly as read. Every write clears the list's
    30-second cache. There is no create in the app; only the job creates rows, and it never
-   changes status, stakeholder, contact or date contacted.
+   changes stakeholder, contact or date contacted. Its only status changes are setting an
+   Open or In progress row to Resolved once every problem on it has cleared, and setting a
+   Resolved row back to In progress (contacted) or Open when a problem returns; closing is
+   always a steward's decision. A steward may instead set a row to Excluded (a problem that
+   will not be fixed, such as a dataset being offboarded): the job never changes such a row,
+   and raises nothing for the datasets or incident keys on it until its status changes.
 
    **The metric snapshot store** (`/admin/metric-snapshots`): the monthly capture job
    (`stewards.metrics`) POSTs a batch of measurements, and nothing else writes there. A
@@ -382,7 +387,7 @@ tone, the tile says "not reported", and the sidebar badge is omitted.
 `monitors.overview.format_count` owns that rendering. The overview's "Open incidents" and
 "Past contact threshold" KPIs do **not** read `/summary`: they show the publisher notification
 list's `open` and `alerts` counts (`/admin/publisher-notifications/summary`), the same figures
-as that page's "open" and "need attention" cards, read tolerantly so a failing list costs
+as that page's "open" card and its Needs attention column, read tolerantly so a failing list costs
 only those two figures. The same applies per monitor inside
 `data.monitors` (`count`, `past_threshold_count`, and null points in `sparkline`).
 

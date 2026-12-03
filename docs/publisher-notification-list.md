@@ -9,11 +9,21 @@ these rows are **stored**: the daily batch does not rewrite them, and your edits
 
 Rows are created and kept up to date by the
 [publisher notification job]({% link publisher-notification-job.md %}), which runs at 08:07
-each day. It adds new problems, refreshes the figures on the ones already listed, and removes
-problems whose incident has closed. On an **In progress** row it does not remove a closed
-problem straight away: it marks it resolved, so you can tell the publisher (see below). It
-never changes the status, responsible person, contact or date contacted, and it leaves the
-notes on a new row empty for you.
+each day. It adds new problems, refreshes the figures on the ones already listed, and marks a
+problem resolved once its incident has closed. When every problem on a row is resolved, the
+job sets the row's status to **Resolved** (green in the table), keeps the problems on it with
+the date each one resolved in the **Resolved** column, and adds the note "All problems
+resolved as of <date>; review and close." Check the problems really are fixed, then close the
+row. If a problem comes back first, the row goes back to **In progress** if it has a date
+contacted, or **Open** if not. While something on a row is still open, a resolved problem is
+removed from an **Open** row; on an **In progress** row it stays until you have told the
+publisher (see below). Apart from those status changes, the job never changes the status,
+responsible person, contact or date contacted, and it leaves the notes on a new row empty for
+you.
+
+The cards above the table count rows by status: open, in progress, resolved and closed, plus
+the open or in progress rows never contacted. The sidebar pill beside the page counts the
+**Open** rows.
 
 The **Publisher** name links to the publisher's dataset site and opens it in a new tab.
 **Created** is when the row was added, in UK time. The last column, **Problems (JSON)**, is
@@ -29,13 +39,17 @@ A row is flagged, and sorts to the top, when its status is **Open** or **In prog
   a single-feed stall on a Slot or ScheduledSession feed at 10 days, or a feed ingestion
   error at 10 days, or
 - one of its problems has been resolved since the publisher was last contacted. This applies
-  to **In progress** rows only. The reason reads "<monitor> resolved on <date>: let the
+  to **In progress** rows. The reason reads "<monitor> resolved on <date>: let the
   publisher know", and the problem's **Resolved** column shows the date.
+
+A **Resolved** row is waiting to be closed, not contacted, so it is never flagged as never
+contacted or due a follow-up. It is flagged only to tell the publisher: when it has a date
+contacted earlier than a problem's resolved date.
 
 A flagged row's **Needs attention** cell is red. It names each kind of reason once: **Never
 contacted**, **Follow up**, **Past threshold** or **Tell publisher**. Select the row to see
-the full reasons. The sidebar pill counts these rows. Closed rows never alert and are hidden unless you turn
-on **Show closed**.
+the full reasons. Closed and Excluded rows never alert and are hidden unless you turn on
+**Show closed and excluded**, or pick that status in the **Status** filter.
 
 ## Working a row
 
@@ -49,12 +63,31 @@ on **Show closed**.
    date contacted, add a note, and press **Save** at the bottom right of the pop-up. The
    pop-up stays open and says the row was saved.
 4. When the publisher has fixed everything, set the status to **Closed**. A row whose
-   problems have all cleared is not closed for you: the job adds a note saying so.
+   problems have all cleared by themselves is set to **Resolved** for you, not closed: check
+   its problems, then close it.
+5. When the problems will **not** be fixed and you don't want them raised again, set the
+   status to **Excluded** instead of Closed. For example, the platform says the publisher is
+   being offboarded, but the dataset stays in the catalogue and keeps showing as stalled.
 
 Saving changes only those five fields; the problems on the row are kept exactly as they were.
+
+## Excluded rows
+
+Closing a row does not stop the daily job: if a problem is still open the next morning, it is
+raised again on a new row. An **Excluded** row does stop it. While a row is Excluded, the job
+raises nothing for:
+
+- the row's dataset, and every dataset its problems name, from any monitor. This covers a
+  later feed error on the same dataset as well as the stall you excluded;
+- any incident stored on the row, even one with no dataset.
+
+Problems on the publisher's other datasets are still raised. The job never changes an
+Excluded row, and each run's summary lists what it held back as "excluded on <row>". Write
+why in the notes. To lift the exclusion, set the row to any other status; the job then raises
+anything still open on the next run.
 
 ## Deleting
 
 **Delete row** (red, beside **Save**) removes the row and its problems and notes permanently,
 after you confirm inside the pop-up. Prefer **Closed** for a row that is finished: it keeps
-the history.
+the history. Don't delete an **Excluded** row, because the exclusion goes with it.

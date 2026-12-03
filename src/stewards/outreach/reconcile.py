@@ -3,15 +3,29 @@
 One active row per publisher. A raised finding is appended to the publisher's active row,
 or opens a new row if there is none; a finding whose incident is already on any active row
 is not raised again. Every stored problem the job can recognise is refreshed with today's
-evidence, or dropped once its incident has closed — except on an In progress row, where a
-steward is already talking to the publisher. There a closed problem is kept, stamped with
-`resolved_on` the first day the job sees it closed, so the steward knows to tell the
-publisher; it is dropped once the row's `date_contacted` is on or after that day. Problems it
-cannot recognise — typed by hand for a monitor it does not read, or with nothing to key on —
-are kept exactly as stored.
+evidence while its incident is open. Once the incident has closed, the problem is stamped
+with `resolved_on`, the first day the job sees it closed, and what happens next depends on
+the rest of the row:
+
+- While every problem on the row is resolved, they are all kept, so the steward reviewing
+  the row before closing it can see what the problems were. An Open or In progress row in
+  that state is set to Resolved, with a note saying so.
+- While something on the row is still open, a resolved problem is dropped from an Open row.
+  On an In progress row, where a steward is already talking to the publisher, it is kept
+  until the row's `date_contacted` is on or after `resolved_on`, so the steward knows to tell
+  the publisher.
+
+A Resolved row is still active: when a problem on it comes back, or a new one is raised for
+the publisher, it goes back to In progress if it has a contact date and Open if not. Those two
+moves are the only status changes the job makes.
+
+Problems it cannot recognise — typed by hand for a monitor it does not read, or with nothing
+to key on — are kept exactly as stored, and count as open.
 
 Closed rows are never touched, so an incident that reopens after its row was closed is
-raised again on a new row.
+raised again on a new row. Excluded rows are never touched either, but they hold their
+datasets back: nothing is raised for a dataset an Excluded row names (its `dataset_url`, or
+any of its problems'), nor for an incident stored on one, until a steward changes the status.
 
 A row's `dataset_url` is its first problem's dataset. An active row stored without one has it
 filled in; one that has it keeps it, even as the problems change.
@@ -30,14 +44,19 @@ from stewards.api.models import (
     PublisherNotification,
     PublisherNotificationBody,
 )
-from stewards.monitors.publisher_notifications import is_active
+from stewards.monitors.publisher_notifications import (
+    EXCLUDED_STATUS,
+    IN_PROGRESS_STATUS,
+    OPEN_STATUS,
+    RESOLVED_STATUS,
+    WORKING_STATUSES,
+    is_active,
+    status_token,
+)
 from stewards.outreach.decide import Finding, Snapshot
 from stewards.outreach.keys import dataset_url, problem_payload, stored_key
 
-NEW_ROW_STATUS = "open"
-
-#: A row a steward is working: its problems are refreshed but never dropped.
-IN_PROGRESS_STATUS = "in_progress"
+NEW_ROW_STATUS = OPEN_STATUS
 
 #: The admin API's publisher id for a dataset whose publisher it could not name. A row for
 #: it would gather unrelated datasets under no one to contact, so such a finding is reported
@@ -63,9 +82,11 @@ class Update:
     refreshed: int = 0
     dropped: int = 0
     resolved: bool = False
-    """The row had problems and now has none: a steward should review and close it."""
+    """Every problem on the row is resolved and the job set it to Resolved: review and close."""
     stamped: int = 0
-    """Problems on an In progress row seen closed for the first time today."""
+    """Problems seen closed for the first time today and kept, marked resolved."""
+    reopened: bool = False
+    """A Resolved row has an open problem again and went back to Open or In progress."""
 
     @property
     def publisher_name(self) -> str:
@@ -101,6 +122,8 @@ class _Draft:
     refreshed: int = 0
     dropped: int = 0
     stamped: int = 0
+    closed: dict[int, tuple[bool, bool]] = field(default_factory=dict)
+    """Index in `after` of each problem whose incident has closed: (stamped today, told)."""
 
 
 def reconcile(
@@ -124,11 +147,12 @@ def reconcile(
     claimed = {key: draft.row.id for draft in drafts for key in draft.keys}
     target = _target_rows(drafts)
     blocked = {row.publisher_id for row in unreadable}
+    excluded = _exclusions(rows)
     new_rows: dict[str, list[Finding]] = {}
     skipped: list[Skipped] = []
 
     for finding in findings:
-        reason = _skip_reason(finding, claimed, blocked)
+        reason = _skip_reason(finding, claimed, blocked, excluded)
         if reason is not None:
             skipped.append(Skipped(finding, reason))
             continue
@@ -167,7 +191,6 @@ def _refresh(
     today: date,
 ) -> _Draft:
     draft = _Draft(row, list(raw))
-    keeps_closed = row.status.strip().lower() == IN_PROGRESS_STATUS
     for item in raw:
         problem = _parse(item)
         key = (
@@ -182,12 +205,11 @@ def _refresh(
             continue
         incident = open_by_key.get(key)
         if incident is None:
-            if not keeps_closed or _publisher_told(problem, row):
-                draft.dropped += 1
-                continue
-            if problem.resolved_on is None:
+            told = _publisher_told(problem, row)
+            stamped = problem.resolved_on is None
+            if stamped:
                 item = {**item, "resolved_on": today.isoformat()}
-                draft.stamped += 1
+            draft.closed[len(draft.after)] = (stamped, told)
             draft.after.append(item)
             draft.keys.add(key)
             continue
@@ -231,7 +253,29 @@ def _created(row: PublisherNotification) -> datetime:
     return row.created_at.replace(tzinfo=None) if row.created_at else datetime.max
 
 
-def _skip_reason(finding: Finding, claimed: dict[str, str], blocked: set[str]) -> str | None:
+def _exclusions(rows: Sequence[PublisherNotification]) -> dict[str, str]:
+    """Every dataset URL and incident key an Excluded row names, to that row's id."""
+    excluded: dict[str, str] = {}
+    for row in rows:
+        if status_token(row) != EXCLUDED_STATUS:
+            continue
+        names: list[str | None] = [row.dataset_url]
+        raw = row.problems_raw if isinstance(row.problems_raw, list) else []
+        for item in raw:
+            problem = _parse(item)
+            if problem is None:
+                continue
+            names.append(dataset_url(problem.as_incident(row.publisher_id, row.publisher_name)))
+            names.append(stored_key(problem, row.publisher_id, row.publisher_name))
+        for name in names:
+            if name and name.strip():
+                excluded.setdefault(name.strip(), row.id)
+    return excluded
+
+
+def _skip_reason(
+    finding: Finding, claimed: dict[str, str], blocked: set[str], excluded: dict[str, str]
+) -> str | None:
     if finding.suppressed_by is not None:
         return f"suppressed by {finding.suppressed_by} on the same dataset"
     if finding.key is None:
@@ -239,6 +283,9 @@ def _skip_reason(finding: Finding, claimed: dict[str, str], blocked: set[str]) -
     publisher_id = finding.incident.publisher_id.strip()
     if not publisher_id or publisher_id == UNKNOWN_PUBLISHER_ID:
         return "the publisher is not identified"
+    for name in (finding.dataset_url, finding.key):
+        if name and name in excluded:
+            return f"excluded on {excluded[name]}"
     if finding.key in claimed:
         return f"already on {claimed[finding.key]}"
     if finding.incident.publisher_id in blocked:
@@ -246,13 +293,67 @@ def _skip_reason(finding: Finding, claimed: dict[str, str], blocked: set[str]) -
     return None
 
 
+def _settle(draft: _Draft) -> None:
+    """Keep or drop each problem whose incident has closed, once the row's final shape is known.
+
+    It runs after today's findings are appended, because a new problem makes the row open
+    again.
+    """
+    still_open = any(index not in draft.closed for index in range(len(draft.after)))
+    status = status_token(draft.row)
+    # A Resolved row going back to work keeps them as the status it returns to would.
+    keeps_until_told = status == IN_PROGRESS_STATUS or (
+        status == RESOLVED_STATUS and draft.row.date_contacted is not None
+    )
+    kept: list[Any] = []
+    for index, item in enumerate(draft.after):
+        closed = draft.closed.get(index)
+        if closed is None:
+            kept.append(item)
+            continue
+        stamped, told = closed
+        if still_open and (not keeps_until_told or told):
+            draft.dropped += 1
+            continue
+        kept.append(item)
+        draft.stamped += stamped
+    draft.after = kept
+    draft.closed = {}
+
+
+def _all_resolved(problems: Sequence[Any]) -> bool:
+    return bool(problems) and all(
+        isinstance(item, dict) and item.get("resolved_on") for item in problems
+    )
+
+
+def _status_after(draft: _Draft) -> str:
+    """The row's status once its problems are settled. Anything else is the steward's."""
+    row = draft.row
+    status = status_token(row)
+    if status in WORKING_STATUSES and _all_resolved(draft.after):
+        return RESOLVED_STATUS
+    if status == RESOLVED_STATUS and draft.after and not _all_resolved(draft.after):
+        return IN_PROGRESS_STATUS if row.date_contacted is not None else OPEN_STATUS
+    return row.status
+
+
 def _update(draft: _Draft, today: date) -> Update | None:
+    _settle(draft)
     url = draft.row.dataset_url or _row_dataset_url(draft)
-    if draft.after == draft.before and url == draft.row.dataset_url:
+    status = _status_after(draft)
+    unchanged = draft.after == draft.before and url == draft.row.dataset_url
+    if unchanged and status == draft.row.status:
         return None
-    resolved = bool(draft.before) and not draft.after
+    resolved = status == RESOLVED_STATUS and status != draft.row.status
+    reopened = status_token(draft.row) == RESOLVED_STATUS and status != draft.row.status
     body = draft.row.to_body().model_copy(
-        update={"problems": draft.after, "dataset_url": url, **_derived(draft.after)}
+        update={
+            "problems": draft.after,
+            "dataset_url": url,
+            "status": status,
+            **_derived(draft.after),
+        }
     )
     if resolved:
         note = f"All problems resolved as of {today.isoformat()}; review and close."
@@ -265,6 +366,7 @@ def _update(draft: _Draft, today: date) -> Update | None:
         draft.dropped,
         resolved,
         draft.stamped,
+        reopened,
     )
 
 
