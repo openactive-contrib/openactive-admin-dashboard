@@ -46,6 +46,8 @@ def test_formatting():
     assert report.fmt_change(5.29, Unit.PERCENT) == "+5.3 pts"
     assert report.fmt_change(-12, Unit.COUNT) == "-12"
     assert report.fmt_change(None, Unit.COUNT) == "-"
+    assert report.fmt_value(3.04, Unit.DAYS) == "3.0 days"
+    assert report.fmt_change(-1.25, Unit.DAYS) == "-1.2 days"
 
 
 def test_markdown_has_both_tables_and_the_waiting_list(results):

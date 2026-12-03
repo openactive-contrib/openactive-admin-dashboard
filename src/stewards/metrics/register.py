@@ -26,6 +26,7 @@ class Kind(StrEnum):
 class Unit(StrEnum):
     COUNT = "count"
     PERCENT = "percent"
+    DAYS = "days"
 
 
 class Status(StrEnum):

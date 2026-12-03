@@ -80,6 +80,8 @@ def status_badge(result: Result) -> tuple[str, BadgeColour] | None:
 def _amount(value: float, unit: Unit) -> str:
     if unit is Unit.PERCENT:
         return f"{abs(value):.1f} points"
+    if unit is Unit.DAYS:
+        return f"{abs(value):.1f} days"
     return f"{abs(value):,.0f}"
 
 
