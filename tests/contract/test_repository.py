@@ -917,6 +917,11 @@ def test_notifications_reads_every_page(client: StewardsClient) -> None:
     pages = [call.request.url.params["page"] for call in route.calls]
     assert pages == ["1", "2"]
     assert "as_of" not in route.calls[0].request.url.params
+    sized, unknown, _closed = page.data
+    assert sized.typical_opportunities == 12500
+    assert sized.opportunity_share == 0.021
+    assert sized.provider == "opendata.leisurecloud.live"
+    assert (unknown.typical_opportunities, unknown.opportunity_share) == (None, None)
 
 
 @respx.mock

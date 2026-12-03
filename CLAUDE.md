@@ -58,7 +58,11 @@ no `/summary` entry.
 
 The publisher notification list reads and writes `/admin/publisher-notifications`: stored
 steward rows, not the daily batch, so its page names its own source and its reads are cached
-for 30 seconds rather than an hour. A missing **trend**
+for 30 seconds rather than an hour. Each row also carries three read-only fields the API
+computes per publisher when it reads the row and never stores — `typical_opportunities` (the
+120-day median of daily future opportunities, Slots included), `opportunity_share` and
+`provider` (the catalogue host, shown through `PLATFORM_NAMES` as the Platform column and
+filter) — so they are not on `PublisherNotificationBody` and a save never sends them. A missing **trend**
 costs only the chart: `repository.fetch_trend_points` swallows the error, so the monitor's own page
 still renders its KPIs, filters and table, and the overview falls back to the summary
 sparkline. `api/endpoints.py` holds both URL shapes — `contract` (the versioned

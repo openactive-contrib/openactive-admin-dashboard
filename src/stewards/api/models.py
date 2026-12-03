@@ -74,6 +74,8 @@ class DatasetStallFeed(DetailModel):
     feed_id: str | None = None
     feed_name: str | None = None
     feed_type: str | None = None
+    #: The feed's endpoint; absent from an older API, and from problems stored before it.
+    feed_url: str | None = None
     last_published: date | None = None
     consecutive_days: int | None = None
 
@@ -905,6 +907,15 @@ class PublisherNotification(ApiModel):
 
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+    #: Read-only, computed by the API when the row is read and never stored, so they are
+    #: not on `PublisherNotificationBody` and a save never sends them. The median daily
+    #: future opportunities across the publisher's feeds over 120 days, Slots included;
+    #: that figure's share of every publisher's (0-1); and the host of the platform
+    #: publishing the catalogue. None when the API does not know them, or predates them.
+    typical_opportunities: int | None = None
+    opportunity_share: float | None = None
+    provider: str | None = None
 
     @model_validator(mode="before")
     @classmethod

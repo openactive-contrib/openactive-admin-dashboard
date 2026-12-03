@@ -137,6 +137,21 @@ PUBLISHER_LINK_TEXT = r"^.*#(.*)$"
 #: What the steward-owned `stakeholder` field is called on the page.
 RESPONSIBLE = "Responsible"
 
+#: What the API's `provider` (the host publishing the publisher's catalogue) is called.
+PLATFORM = "Platform"
+
+#: Short names for the catalogue hosts `provider` holds. A host missing here shows as is.
+PLATFORM_NAMES: dict[str, str] = {
+    "app.bookteq.com": "Bookteq",
+    "opendata.leisurecloud.live": "LeisureCloud",
+    "openactivedatacatalog.legendonlineservices.co.uk": "Legend",
+    "admin.rinktix.com": "Rinktix",
+    "openactive.io": "Direct (openactive.io)",
+}
+
+#: How many days the API takes the median of for `typical_opportunities`.
+TYPICAL_WINDOW_DAYS = 120
+
 COLUMN_SPECS: tuple[Col, ...] = (
     Col(
         "publisher_name",
@@ -146,6 +161,16 @@ COLUMN_SPECS: tuple[Col, ...] = (
         help="Opens the publisher's dataset site in a new tab",
         link_text=PUBLISHER_LINK_TEXT,
     ),
+    Col(
+        "typical_opportunities",
+        "Typical opportunities",
+        ColKind.NUMBER,
+        help=(
+            f"Median daily upcoming opportunities over the last {TYPICAL_WINDOW_DAYS} days, "
+            "slots included. Blank when not known"
+        ),
+    ),
+    Col("provider", PLATFORM, ColKind.TEXT, help="The platform publishing the catalogue"),
     Col(
         "attention",
         "Needs attention",
@@ -193,11 +218,36 @@ def sort_rows(
     )
 
 
-def filter_options(rows: Sequence[PublisherNotification]) -> tuple[list[str], list[str]]:
-    """The statuses and responsible people present on the list, for the filter dropdowns."""
+def platform_label(provider: str | None) -> str:
+    """The short name for a catalogue host; the host itself for one not in `PLATFORM_NAMES`."""
+    if not provider:
+        return EMPTY
+    return PLATFORM_NAMES.get(provider, provider)
+
+
+def importance_text(row: PublisherNotification) -> str | None:
+    """The row's typical size for the pop-up; None when the API sent no figure."""
+    if row.typical_opportunities is None:
+        return None
+    share = (
+        ""
+        if row.opportunity_share is None
+        else f" ({row.opportunity_share:.1%} of all publishers)"
+    )
+    return (
+        f"Typical opportunities: {row.typical_opportunities:,}{share}, "
+        f"median of the last {TYPICAL_WINDOW_DAYS} days"
+    )
+
+
+def filter_options(
+    rows: Sequence[PublisherNotification],
+) -> tuple[list[str], list[str], list[str]]:
+    """The statuses, responsible people and platforms on the list, for the filter dropdowns."""
     statuses = sorted({row.status for row in rows if row.status})
     stakeholders = sorted({row.stakeholder for row in rows if row.stakeholder})
-    return statuses, stakeholders
+    platforms = sorted({platform_label(row.provider) for row in rows if row.provider})
+    return statuses, stakeholders, platforms
 
 
 def apply_filters(
@@ -206,6 +256,7 @@ def apply_filters(
     search: str = "",
     status: str = "",
     stakeholder: str = "",
+    platform: str = "",
     show_closed: bool = False,
 ) -> list[PublisherNotification]:
     """The rows the steward asked for. An empty filter means "any"."""
@@ -218,7 +269,11 @@ def apply_filters(
             continue
         if stakeholder and row.stakeholder != stakeholder:
             continue
-        haystack = f"{row.publisher_name} {row.publisher_id} {row.contact or ''}".lower()
+        label = platform_label(row.provider) if row.provider else ""
+        if platform and label != platform:
+            continue
+        haystack = " ".join((row.publisher_name, row.publisher_id, row.contact or "", label))
+        haystack = haystack.lower()
         if needle and needle not in haystack:
             continue
         kept.append(row)
@@ -258,6 +313,8 @@ def to_dataframe(rows: Sequence[PublisherNotification], today: date) -> pd.DataF
     lines = [
         {
             "Publisher": publisher_link(row),
+            "Typical opportunities": row.typical_opportunities,
+            PLATFORM: platform_label(row.provider),
             "Needs attention": attention_label(row, today),
             "Problems": row.problem_count,
             "Monitors": ", ".join(monitor_name(m) for m in row.monitors) or EMPTY,

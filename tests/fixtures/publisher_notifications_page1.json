@@ -45,7 +45,10 @@
                 }
             ],
             "created_at": "2026-10-01T09:00:00Z",
-            "updated_at": "2026-10-01T09:30:00Z"
+            "updated_at": "2026-10-01T09:30:00Z",
+            "typical_opportunities": 12500,
+            "opportunity_share": 0.021,
+            "provider": "opendata.leisurecloud.live"
         },
         {
             "id": "pn_dummy-never-contacted",
@@ -73,7 +76,10 @@
                 }
             ],
             "created_at": "2026-10-08T09:00:00Z",
-            "updated_at": "2026-10-08T09:00:00Z"
+            "updated_at": "2026-10-08T09:00:00Z",
+            "typical_opportunities": null,
+            "opportunity_share": null,
+            "provider": "app.bookteq.com"
         }
     ],
     "meta": {
