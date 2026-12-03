@@ -26,10 +26,8 @@ def row(period, source, field, value, denominator=None):
 
 
 ROWS = [
-    row(NOV, "schema_compliance", "feeds_no_missing_required", 362, 382),
-    row(NOV, "schema_compliance", "feeds_checked", 382),
-    row(OCT, "schema_compliance", "feeds_no_missing_required", 340, 380),
-    row(OCT, "schema_compliance", "feeds_checked", 380),
+    row(NOV, "data_quality", "required_properties_completeness", 94.7644),
+    row(OCT, "data_quality", "required_properties_completeness", 89.4737),
     row(NOV, "summary", "feeds", 446),
 ]
 

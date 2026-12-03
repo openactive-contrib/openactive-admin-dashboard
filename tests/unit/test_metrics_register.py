@@ -10,6 +10,7 @@ from fixture_loader import load_sample
 from stewards.api.models import (
     ActivityCoverageSummaryResponse,
     AnalyticsSummary,
+    DataQualitySummaryResponse,
     FeedQualityResponse,
     SummaryResponse,
 )
@@ -44,6 +45,10 @@ def _stored_fields() -> set[tuple[str, str]]:
         ),
         *measurements.analytics_measurements(
             PERIOD, AnalyticsSummary.model_validate(load_sample("analytics_summary"))
+        ),
+        *measurements.data_quality_measurements(
+            PERIOD,
+            DataQualitySummaryResponse.model_validate(load_sample("data_quality_summary")),
         ),
     )
     return {(row.source, row.field) for row in rows}

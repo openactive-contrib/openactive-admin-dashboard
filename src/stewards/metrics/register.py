@@ -123,14 +123,13 @@ MEASURES: tuple[Measure, ...] = (
         Kind.KPI,
         Unit.PERCENT,
         Status.TRACKED,
-        (
-            Source(m.SCHEMA_COMPLIANCE, "feeds_no_missing_required"),
-            Source(m.SCHEMA_COMPLIANCE, "feeds_checked"),
-        ),
-        Combine.RATIO,
+        (Source(m.DATA_QUALITY, "required_properties_completeness"),),
         target=95.0,
         baseline="89%",
-        note="Share of assessed feeds missing no required field.",
+        note=(
+            "Completeness of the required properties, from the data quality summary, "
+            "weighted by items."
+        ),
     ),
     Measure(
         "KPI7",
