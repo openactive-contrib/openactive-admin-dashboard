@@ -35,6 +35,12 @@ IN_PROGRESS_STATUS = "in_progress"
 #: by itself, and taken back off if one comes back. A steward reviews the row and closes it.
 RESOLVED_STATUS = "resolved"
 CLOSED_STATUS = "closed"
+#: Chosen by a steward instead of Closed when a problem will not be fixed, such as a dataset
+#: being offboarded but left in the catalogue. The daily job raises nothing for the datasets
+#: on such a row until the status is changed.
+EXCLUDED_STATUS = "excluded"
+#: Statuses hidden from the list unless the steward asks for them.
+FINISHED_STATUSES = frozenset({CLOSED_STATUS, EXCLUDED_STATUS})
 #: Statuses a steward is working, which can be overdue for contact.
 WORKING_STATUSES = frozenset({OPEN_STATUS, IN_PROGRESS_STATUS})
 ACTIVE_STATUSES = WORKING_STATUSES | {RESOLVED_STATUS}
@@ -283,7 +289,7 @@ def apply_filters(
     needle = search.strip().lower()
     kept = []
     for row in rows:
-        if not show_closed and status_token(row) == CLOSED_STATUS:
+        if not show_closed and status_token(row) in FINISHED_STATUSES:
             continue
         if status and row.status != status:
             continue
@@ -416,7 +422,13 @@ def problem_frame(row: PublisherNotification) -> pd.DataFrame:
 # --- editing ------------------------------------------------------------------------------
 
 #: The statuses a steward can choose, in the order the dropdown shows them.
-STATUSES: tuple[str, ...] = (OPEN_STATUS, IN_PROGRESS_STATUS, RESOLVED_STATUS, CLOSED_STATUS)
+STATUSES: tuple[str, ...] = (
+    OPEN_STATUS,
+    IN_PROGRESS_STATUS,
+    RESOLVED_STATUS,
+    CLOSED_STATUS,
+    EXCLUDED_STATUS,
+)
 
 NOTES_MAX = 2000
 

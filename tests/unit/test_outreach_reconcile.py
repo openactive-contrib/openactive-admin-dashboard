@@ -428,6 +428,57 @@ def test_a_new_row_with_no_dataset_url_leaves_it_empty() -> None:
     assert action.body.dataset_url is None
 
 
+# --- excluded --------------------------------------------------------------------------------
+
+
+def test_an_excluded_dataset_is_not_raised_again() -> None:
+    held = row("pn_alpha-20261001", status="excluded", problems=[stored(STALL)])
+    plan = plan_for(snap(STALL), held)
+    assert plan.actions == ()
+    [skipped] = plan.skipped
+    assert skipped.reason == "excluded on pn_alpha-20261001"
+
+
+def test_an_excluded_dataset_holds_back_other_monitors_too() -> None:
+    held = row("pn_held", status="excluded", dataset_url=ALPHA_URL, problems=[])
+    error = feed_incident("feed_ingestion_error", "f1", 12, dataset_url=ALPHA_URL)
+    plan = plan_for(snap(error), held)
+    assert plan.actions == ()
+    assert [s.reason for s in plan.skipped] == ["excluded on pn_held"]
+
+
+def test_an_excluded_row_holds_back_only_its_own_datasets() -> None:
+    held = row("pn_held", status="excluded", problems=[stored(STALL)])
+    other = feed_incident(
+        "feed_ingestion_error", "f1", 12, dataset_url="https://alpha.example/other"
+    )
+    plan = plan_for(snap(STALL, other), held)
+    action = only(plan)
+    assert isinstance(action, Create)
+    assert [f.rule.id for f in action.added] == ["http_endpoint_failure"]
+    assert [s.reason for s in plan.skipped] == ["excluded on pn_held"]
+
+
+def test_an_excluded_problem_with_no_dataset_is_matched_by_its_key() -> None:
+    error = feed_incident("feed_ingestion_error", "f1", 12, dataset_url=None)
+    held = row("pn_held", status=" Excluded ", problems=[stored(error), "free text"])
+    plan = plan_for(snap(error), held)
+    assert plan.actions == ()
+    assert [s.reason for s in plan.skipped] == ["excluded on pn_held"]
+
+
+def test_an_excluded_row_with_unreadable_problems_still_holds_its_dataset() -> None:
+    held = row("pn_held", status="excluded", dataset_url=ALPHA_URL, problems={"x": 1})
+    assert plan_for(snap(STALL), held).actions == ()
+
+
+def test_lifting_the_exclusion_raises_the_dataset_again() -> None:
+    for status in ("closed", "Closed"):
+        lifted = row("pn_alpha-20261001", status=status, problems=[stored(STALL)])
+        action = only(plan_for(snap(STALL), lifted))
+        assert isinstance(action, Create)
+
+
 def test_a_closed_row_is_never_touched() -> None:
     assert plan_for(snap(), row(status="closed", problems=[stored(STALL)])) == Plan()
 

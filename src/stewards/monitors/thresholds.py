@@ -53,6 +53,7 @@ _STATUS_TONES = {
     # has finished with it.
     "in_progress": Tone.AMBER,
     "closed": Tone.GREEN,
+    "excluded": Tone.GREY,
     # The quality assessment reports the state of the feed itself rather than of a contact
     # conversation, and sends its tokens upper case — see the case folding below.
     "ok": Tone.GREEN,
@@ -76,6 +77,7 @@ _STATUS_LABELS = {
     "open": "Open",
     "in_progress": "In progress",
     "closed": "Closed",
+    "excluded": "Excluded",
     "ok": "OK",
     "warning": "Warning",
     "error": "Error",

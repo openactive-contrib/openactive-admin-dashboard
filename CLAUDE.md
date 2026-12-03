@@ -249,7 +249,9 @@ tests/
    changes stakeholder, contact or date contacted. Its only status changes are setting an
    Open or In progress row to Resolved once every problem on it has cleared, and setting a
    Resolved row back to In progress (contacted) or Open when a problem returns; closing is
-   always a steward's decision.
+   always a steward's decision. A steward may instead set a row to Excluded (a problem that
+   will not be fixed, such as a dataset being offboarded): the job never changes such a row,
+   and raises nothing for the datasets or incident keys on it until its status changes.
 
    **The metric snapshot store** (`/admin/metric-snapshots`): the monthly capture job
    (`stewards.metrics`) POSTs a batch of measurements, and nothing else writes there. A

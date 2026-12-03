@@ -23,7 +23,9 @@ Problems it cannot recognise — typed by hand for a monitor it does not read, o
 to key on — are kept exactly as stored, and count as open.
 
 Closed rows are never touched, so an incident that reopens after its row was closed is
-raised again on a new row.
+raised again on a new row. Excluded rows are never touched either, but they hold their
+datasets back: nothing is raised for a dataset an Excluded row names (its `dataset_url`, or
+any of its problems'), nor for an incident stored on one, until a steward changes the status.
 
 A row's `dataset_url` is its first problem's dataset. An active row stored without one has it
 filled in; one that has it keeps it, even as the problems change.
@@ -43,6 +45,7 @@ from stewards.api.models import (
     PublisherNotificationBody,
 )
 from stewards.monitors.publisher_notifications import (
+    EXCLUDED_STATUS,
     IN_PROGRESS_STATUS,
     OPEN_STATUS,
     RESOLVED_STATUS,
@@ -144,11 +147,12 @@ def reconcile(
     claimed = {key: draft.row.id for draft in drafts for key in draft.keys}
     target = _target_rows(drafts)
     blocked = {row.publisher_id for row in unreadable}
+    excluded = _exclusions(rows)
     new_rows: dict[str, list[Finding]] = {}
     skipped: list[Skipped] = []
 
     for finding in findings:
-        reason = _skip_reason(finding, claimed, blocked)
+        reason = _skip_reason(finding, claimed, blocked, excluded)
         if reason is not None:
             skipped.append(Skipped(finding, reason))
             continue
@@ -249,7 +253,29 @@ def _created(row: PublisherNotification) -> datetime:
     return row.created_at.replace(tzinfo=None) if row.created_at else datetime.max
 
 
-def _skip_reason(finding: Finding, claimed: dict[str, str], blocked: set[str]) -> str | None:
+def _exclusions(rows: Sequence[PublisherNotification]) -> dict[str, str]:
+    """Every dataset URL and incident key an Excluded row names, to that row's id."""
+    excluded: dict[str, str] = {}
+    for row in rows:
+        if status_token(row) != EXCLUDED_STATUS:
+            continue
+        names: list[str | None] = [row.dataset_url]
+        raw = row.problems_raw if isinstance(row.problems_raw, list) else []
+        for item in raw:
+            problem = _parse(item)
+            if problem is None:
+                continue
+            names.append(dataset_url(problem.as_incident(row.publisher_id, row.publisher_name)))
+            names.append(stored_key(problem, row.publisher_id, row.publisher_name))
+        for name in names:
+            if name and name.strip():
+                excluded.setdefault(name.strip(), row.id)
+    return excluded
+
+
+def _skip_reason(
+    finding: Finding, claimed: dict[str, str], blocked: set[str], excluded: dict[str, str]
+) -> str | None:
     if finding.suppressed_by is not None:
         return f"suppressed by {finding.suppressed_by} on the same dataset"
     if finding.key is None:
@@ -257,6 +283,9 @@ def _skip_reason(finding: Finding, claimed: dict[str, str], blocked: set[str]) -
     publisher_id = finding.incident.publisher_id.strip()
     if not publisher_id or publisher_id == UNKNOWN_PUBLISHER_ID:
         return "the publisher is not identified"
+    for name in (finding.dataset_url, finding.key):
+        if name and name in excluded:
+            return f"excluded on {excluded[name]}"
     if finding.key in claimed:
         return f"already on {claimed[finding.key]}"
     if finding.incident.publisher_id in blocked:

@@ -48,8 +48,8 @@ contacted earlier than a problem's resolved date.
 
 A flagged row's **Needs attention** cell is red. It names each kind of reason once: **Never
 contacted**, **Follow up**, **Past threshold** or **Tell publisher**. Select the row to see
-the full reasons. Closed rows never alert and are hidden unless you turn on **Show
-closed**.
+the full reasons. Closed and Excluded rows never alert and are hidden unless you turn on
+**Show closed and excluded**, or pick that status in the **Status** filter.
 
 ## Working a row
 
@@ -65,11 +65,29 @@ closed**.
 4. When the publisher has fixed everything, set the status to **Closed**. A row whose
    problems have all cleared by themselves is set to **Resolved** for you, not closed: check
    its problems, then close it.
+5. When the problems will **not** be fixed and you don't want them raised again, set the
+   status to **Excluded** instead of Closed. For example, the platform says the publisher is
+   being offboarded, but the dataset stays in the catalogue and keeps showing as stalled.
 
 Saving changes only those five fields; the problems on the row are kept exactly as they were.
+
+## Excluded rows
+
+Closing a row does not stop the daily job: if a problem is still open the next morning, it is
+raised again on a new row. An **Excluded** row does stop it. While a row is Excluded, the job
+raises nothing for:
+
+- the row's dataset, and every dataset its problems name, from any monitor. This covers a
+  later feed error on the same dataset as well as the stall you excluded;
+- any incident stored on the row, even one with no dataset.
+
+Problems on the publisher's other datasets are still raised. The job never changes an
+Excluded row, and each run's summary lists what it held back as "excluded on <row>". Write
+why in the notes. To lift the exclusion, set the row to any other status; the job then raises
+anything still open on the next run.
 
 ## Deleting
 
 **Delete row** (red, beside **Save**) removes the row and its problems and notes permanently,
 after you confirm inside the pop-up. Prefer **Closed** for a row that is finished: it keeps
-the history.
+the history. Don't delete an **Excluded** row, because the exclusion goes with it.

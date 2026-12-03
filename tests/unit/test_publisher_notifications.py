@@ -424,11 +424,34 @@ def test_a_resolved_row_is_listed_without_show_closed() -> None:
 
 
 def test_a_steward_can_choose_resolved() -> None:
-    assert STATUSES == ("open", "in_progress", "resolved", "closed")
+    assert STATUSES == ("open", "in_progress", "resolved", "closed", "excluded")
     body, errors = edit(status="resolved")
     assert errors == []
     assert body is not None
     assert body.status == "resolved"
+
+
+def test_an_excluded_row_is_hidden_like_a_closed_one() -> None:
+    rows = [row(id="pn_x", status="excluded"), row(id="pn_o", status="open")]
+    assert [r.id for r in apply_filters(rows)] == ["pn_o"]
+    assert [r.id for r in apply_filters(rows, show_closed=True)] == ["pn_x", "pn_o"]
+    assert [r.id for r in apply_filters(rows, status="excluded", show_closed=True)] == ["pn_x"]
+
+
+def test_an_excluded_row_never_alerts() -> None:
+    quiet = row(
+        status="excluded",
+        date_contacted=None,
+        problems=[problem("dataset_stall", 30), resolved("dataset_stall", 3, "2026-10-12")],
+    )
+    assert alert_reasons(quiet, TODAY) == ()
+
+
+def test_a_steward_can_choose_excluded() -> None:
+    body, errors = edit(status="excluded")
+    assert errors == []
+    assert body is not None
+    assert body.status == "excluded"
 
 
 def test_an_unresolved_problem_has_no_resolution_alert() -> None:

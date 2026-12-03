@@ -85,7 +85,9 @@ def _render_blurb() -> None:
             "need attention today come first: never contacted, no follow-up for more than "
             f"{pn.FOLLOW_UP_DAYS} days, a problem past its Slack alert threshold, or a "
             "problem resolved since the publisher was last contacted. Once you have told "
-            "the publisher, save the row with that day's date contacted."
+            "the publisher, save the row with that day's date contacted. Set a row to "
+            "Excluded instead of Closed when its problems will not be fixed, for example a "
+            "dataset being offboarded: the daily job then stops raising its datasets."
         )
 
 
@@ -124,15 +126,15 @@ def _render_filters(rows: list[PublisherNotification]) -> list[PublisherNotifica
         format_func=lambda value: value or "Any",
         key="pn_platform",
     )
-    show_closed = closed_col.toggle("Show closed", key="pn_show_closed")
+    show_closed = closed_col.toggle("Show closed and excluded", key="pn_show_closed")
     return pn.apply_filters(
         rows,
         search=search,
         status=status or ANY,
         stakeholder=stakeholder or ANY,
         platform=platform or ANY,
-        # Choosing "Closed" in the dropdown is asking to see closed rows.
-        show_closed=show_closed or status == "closed",
+        # Choosing "Closed" or "Excluded" in the dropdown is asking to see those rows.
+        show_closed=show_closed or status in pn.FINISHED_STATUSES,
     )
 
 

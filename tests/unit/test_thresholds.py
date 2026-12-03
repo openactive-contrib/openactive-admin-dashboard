@@ -85,6 +85,7 @@ def test_days_label() -> None:
         ("in_progress", Tone.AMBER, "In progress"),
         ("closed", Tone.GREEN, "Closed"),
         ("resolved", Tone.GREEN, "Resolved"),
+        ("excluded", Tone.GREY, "Excluded"),
         # The quality assessment's own vocabulary, which it sends upper case.
         ("OK", Tone.GREEN, "OK"),
         ("WARNING", Tone.AMBER, "Warning"),

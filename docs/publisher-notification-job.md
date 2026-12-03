@@ -57,6 +57,12 @@ anything but Closed.
   listed in the run summary instead, because there is nobody to contact.
 - Closed rows are never read or changed. A problem that comes back after its row was closed
   is raised on a new row.
+- **Excluded** rows are never changed either, but they hold their datasets back. A steward
+  sets a row to Excluded when its problems will not be fixed, for example a dataset being
+  offboarded while it stays in the catalogue. Nothing is raised for the row's
+  `dataset_url`, for any dataset its problems name, or for any incident stored on it, from
+  any monitor. The run summary lists each finding held back as "excluded on <row>". Setting
+  the row to another status lifts the exclusion.
 
 On every active row, the job also brings each problem it recognises up to date:
 
