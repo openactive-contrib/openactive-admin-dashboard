@@ -1,0 +1,13 @@
+{
+  "data": {
+    "required_properties_completeness": 91.37,
+    "required_properties_completeness_per_feed": 88.12,
+    "required_properties_completeness_breakdown": [],
+    "accessibility_support_completeness": 1.9,
+    "accessibility_support_completeness_breakdown": []
+  },
+  "meta": {
+    "snapshot_date": "2026-11-30",
+    "generated_at": "2026-12-01T07:10:00Z"
+  }
+}

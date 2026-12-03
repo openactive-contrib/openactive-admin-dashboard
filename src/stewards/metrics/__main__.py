@@ -41,6 +41,8 @@ from stewards.api.repository import (
     _capture_metrics,
     _fetch_activity_summary,
     _fetch_analytics_summary,
+    _fetch_catalog_requests,
+    _fetch_data_quality_summary,
     _fetch_ecosystem_growth,
     _fetch_metric_snapshots,
     _fetch_quality,
@@ -177,6 +179,18 @@ def collect(
         "ecosystem growth",
         lambda: measurements.ecosystem_measurements(
             period, _fetch_ecosystem_growth(client, as_of=today)
+        ),
+    )
+    read(
+        "data quality summary",
+        lambda: measurements.data_quality_measurements(
+            period, _fetch_data_quality_summary(client)
+        ),
+    )
+    read(
+        "catalog requests",
+        lambda: measurements.catalog_request_measurements(
+            period, _fetch_catalog_requests(client)
         ),
     )
     return Collected(tuple(rows), tuple(failures))

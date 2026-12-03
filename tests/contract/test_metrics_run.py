@@ -35,6 +35,8 @@ def mock_api(router: respx.MockRouter, *, missing: str | None = None) -> None:
         "summary": (f"{BASE}/admin/summary", "summary"),
         "analytics": (f"{BASE}/summary", "analytics_summary"),
         "growth": (f"{BASE}/admin/ecosystem-growth-trend", "ecosystem_growth"),
+        "data_quality": (f"{BASE}/admin/data-quality/summary", "data_quality_summary"),
+        "catalog": (f"{BASE}/admin/catalog-requests", "catalog_requests"),
     }
     for name, (url, fixture) in reads.items():
         route = router.get(url)

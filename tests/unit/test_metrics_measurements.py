@@ -13,6 +13,8 @@ from fixture_loader import load_sample
 from stewards.api.models import (
     ActivityCoverageSummaryResponse,
     AnalyticsSummary,
+    CatalogRequestPage,
+    DataQualitySummaryResponse,
     EcosystemGrowthResponse,
     FeedQualityResponse,
     MetricMeasurement,
@@ -322,3 +324,49 @@ def test_an_empty_snapshot_stores_zeros_out_of_zero() -> None:
     rows = compliance()
     assert value_of(rows, "feeds_checked").value == 0
     assert value_of(rows, "feeds_passing").denominator == 0
+
+
+# --- data quality summary and catalog requests -----------------------------------------
+
+
+def _by_field(rows: tuple[MetricMeasurement, ...]) -> dict[str, MetricMeasurement]:
+    return {row.field: row for row in rows}
+
+
+def _catalog() -> CatalogRequestPage:
+    return CatalogRequestPage.model_validate(load_sample("catalog_requests"))
+
+
+def test_data_quality_stores_kpi6_and_its_companions() -> None:
+    response = DataQualitySummaryResponse.model_validate(load_sample("data_quality_summary"))
+    rows = _by_field(measurements.data_quality_measurements(PERIOD, response))
+    assert rows["required_properties_completeness"].value == 91.37
+    assert rows["required_properties_completeness"].source == "data_quality"
+    assert set(rows) == set(measurements.DATA_QUALITY_FIELDS)
+
+
+def test_cm1_counts_requests_opened_in_the_six_months() -> None:
+    rows = _by_field(measurements.catalog_request_measurements(PERIOD, _catalog()))
+    # June to November catches #41, #40 and #39; #38 (March) is outside.
+    assert rows["requests_last_six_months"].value == 3
+    assert rows["requests_opened"].value == 1
+
+
+def test_cm2_is_the_mean_merge_time_in_days() -> None:
+    row = _by_field(measurements.catalog_request_measurements(PERIOD, _catalog()))[
+        "merge_days_last_six_months"
+    ]
+    assert row.value == 3.0  # (48h + 96h) / 2 / 24
+    assert row.denominator == 2
+
+
+def test_no_merge_in_the_window_stores_null_not_zero() -> None:
+    row = _by_field(measurements.catalog_request_measurements(date(2027, 6, 1), _catalog()))[
+        "merge_days_last_six_months"
+    ]
+    assert row.value is None
+
+
+def test_the_window_wraps_the_year() -> None:
+    assert measurements._month_start(date(2026, 1, 1), -1) == date(2025, 12, 1)
+    assert measurements._month_start(date(2026, 11, 1), -5) == date(2026, 6, 1)
