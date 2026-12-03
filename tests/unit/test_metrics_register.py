@@ -10,6 +10,7 @@ from fixture_loader import load_sample
 from stewards.api.models import (
     ActivityCoverageSummaryResponse,
     AnalyticsSummary,
+    CatalogRequestPage,
     DataQualitySummaryResponse,
     FeedQualityResponse,
     SummaryResponse,
@@ -21,6 +22,7 @@ from stewards.metrics.register import (
     Kind,
     Measure,
     Status,
+    Unit,
     get_measure,
     of_kind,
 )
@@ -50,6 +52,9 @@ def _stored_fields() -> set[tuple[str, str]]:
             PERIOD,
             DataQualitySummaryResponse.model_validate(load_sample("data_quality_summary")),
         ),
+        *measurements.catalog_request_measurements(
+            PERIOD, CatalogRequestPage.model_validate(load_sample("catalog_requests"))
+        ),
     )
     return {(row.source, row.field) for row in rows}
 
@@ -64,15 +69,15 @@ def test_a_tracked_measure_reads_only_fields_the_capture_stores(measure: Measure
         assert (source.source, source.field) in stored, f"{measure.ref}: {source}"
 
 
-def test_the_register_holds_all_eighteen_measures_once() -> None:
+def test_the_register_holds_all_twenty_measures_once() -> None:
     refs = [measure.ref for measure in MEASURES]
-    assert len(refs) == 18
-    assert len(set(refs)) == 18
+    assert len(refs) == 20
+    assert len(set(refs)) == 20
 
 
-def test_there_are_eight_kpis_and_ten_critical_measures() -> None:
+def test_there_are_eight_kpis_and_twelve_critical_measures() -> None:
     assert len(of_kind(Kind.KPI)) == 8
-    assert len(of_kind(Kind.CRITICAL)) == 10
+    assert len(of_kind(Kind.CRITICAL)) == 12
 
 
 @pytest.mark.parametrize("measure", MEASURES, ids=[m.ref for m in MEASURES])
@@ -104,6 +109,12 @@ def test_kpi4_reads_the_nine_key_fields_the_compliance_page_shows() -> None:
 
 def test_cm13_counts_down() -> None:
     assert get_measure("CM13").higher_is_better is False
+
+
+def test_cm2_is_in_days_and_counts_down() -> None:
+    cm2 = get_measure("CM2")
+    assert cm2.unit is Unit.DAYS
+    assert cm2.higher_is_better is False
 
 
 def test_an_unknown_measure_is_a_clear_error() -> None:

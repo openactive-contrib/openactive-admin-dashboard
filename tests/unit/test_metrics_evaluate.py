@@ -133,7 +133,7 @@ def test_snapshot_date_is_the_oldest_input():
 
 def test_untracked_measures_are_listed_without_a_value():
     results = evaluate([], NOV)
-    assert len(results) == 18
+    assert len(results) == 20
     untracked = [r for r in results if not r.measure.tracked]
     assert untracked
     assert all(r.value is None for r in untracked)

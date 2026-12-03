@@ -1,4 +1,4 @@
-"""The 18 dashboard-sourced measures of the KPI framework, as data. No I/O.
+"""The 20 dashboard-sourced measures of the KPI framework, as data. No I/O.
 
 One entry per measure, fixing which stored fields it reads and how they combine, so the
 report and the KPI page cannot work a measure out two different ways. The definitions
@@ -150,6 +150,28 @@ MEASURES: tuple[Measure, ...] = (
         "No agreed list of the fields healthcare needs.",
     ),
     # --- critical measures -----------------------------------------------------------------
+    Measure(
+        "CM1",
+        "Dataset addition requests",
+        Kind.CRITICAL,
+        Unit.COUNT,
+        Status.TRACKED,
+        (Source(m.GITHUB, "requests_last_six_months"),),
+        note="Catalogue requests opened in the six months to the end of the month.",
+    ),
+    Measure(
+        "CM2",
+        "Time to merge a dataset request",
+        Kind.CRITICAL,
+        Unit.DAYS,
+        Status.TRACKED,
+        (Source(m.GITHUB, "merge_days_last_six_months"),),
+        higher_is_better=False,
+        note=(
+            "Mean days from opened to merged, over requests merged in the last six "
+            "months. Measured from opened: the API records no approval time."
+        ),
+    ),
     _not_tracked(
         "CM3",
         "Opportunities in priority activities",
