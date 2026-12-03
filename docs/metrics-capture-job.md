@@ -58,8 +58,10 @@ back as "not available".
 | `summary` | `/admin/summary` | the estate counts, and one row per monitor behind the critical-error measure |
 | `analytics_summary` | `/summary` on the public surface | the national figures, including the facility count |
 | `ecosystem_growth` | `/admin/ecosystem-growth-trend` | the month's `datasets_crawled` |
+| `data_quality` | `/admin/data-quality/summary` | required-properties completeness (item-weighted and per feed) and accessibility support completeness |
+| `github` | `/admin/catalog-requests` | requests opened in the six months to the month's end (CM1) and in the month, the mean days from opened to merged over the six months (CM2), and the API's own summary counts and medians |
 
-Three things in that table are decisions rather than transcription.
+Four things in that table are decisions rather than transcription.
 
 **Completeness is stored twice**, `_weighted` and `_unweighted`. The quality endpoint
 averages its own summary unweighted — one feed, one vote — while the measurement asks for a
@@ -76,6 +78,12 @@ settled, and keeping one would settle it by accident.
 
 **The three monitor counts are stored one per monitor**, not summed, so the critical-error
 measure can be redefined without losing the months already captured.
+
+**CM1 and CM2 are worked out from the request list**, not taken from the API summary, which
+covers all time. The window is the six whole months ending with the captured month. CM2
+runs from when a request was opened to when it was merged, because the API records no
+approval time. A window with no merges stores null, not zero. The API returns up to 1,000
+requests in one page; the run logs a warning if there are more.
 
 ## The crawl figure is the odd one
 

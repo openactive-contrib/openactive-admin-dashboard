@@ -4,7 +4,7 @@ title:  KPI measures, page and report.
 
 #  KPI measures, page and report.
 
-The KPI framework has 18 measures that the dashboard can source: 8 KPIs and 10 critical
+The KPI framework has 20 measures that the dashboard can source: 8 KPIs and 12 critical
 measures (CMs). Their definitions come from `docs/metric-definitions.md` in the monitoring
 API repository. This page explains how the dashboard works them out and reports them.
 
@@ -30,8 +30,10 @@ Everything reads only the store, never the live endpoints, so a past month alway
 |---|---|---|---|
 | KPI1 | `total_future_opportunity_items` | value | – |
 | KPI4 | the nine `completeness_*_weighted` fields | mean | ≥ 90% |
-| KPI6 | `schema_compliance.feeds_no_missing_required` / `feeds_checked` | ratio | ≥ 95% |
+| KPI6 | `data_quality.required_properties_completeness` | value | ≥ 95% |
 | KPI7 | `labelled_percentage` | value | ≥ 100% |
+| CM1 | `github.requests_last_six_months` | value | – |
+| CM2 | `github.merge_days_last_six_months` | value, in days (lower is better) | – |
 | CM5 | `completeness_accessibility_support_weighted` | value | – |
 | CM6 | `summary.feeds` | value | – |
 | CM7 | `publishers_monitored` | value | – |
@@ -39,9 +41,14 @@ Everything reads only the store, never the live endpoints, so a past month alway
 | CM9 | `analytics_summary.number_of_facilities` | value | – |
 | CM13 | the three `past_threshold_*` counts | sum (lower is better) | – |
 
-**KPI6** counts a feed as compliant when it is missing no required field. Under the
-pass/warning/fail verdict almost no feed passes, because a Warning is any key field below
-60%, so the pass share would not show progress.
+**KPI6** is the completeness of the required properties from the API's data quality
+summary, weighted by items. It replaced the dashboard's own "feeds missing no required
+field" share, so its history starts from November 2026.
+
+**CM1** counts dataset addition requests opened in the six months to the end of the month.
+**CM2** is the mean days from opened to merged over requests merged in those six months.
+The definition asks for time from approval, but the API records no approval time, so CM2
+runs from when the request was opened. Neither has a target yet.
 
 **CM5** is the share of future opportunities whose `accessibility_support` field is filled
 in, weighted by volume. The definition asks for accessibility information *in any field*,
@@ -65,7 +72,7 @@ every tracked field is one the capture stores.
   ratio's denominator is 0, the measure shows as "—".
 - **Newest capture wins** when a field was stored more than once for a month.
 - **Updated** shows the oldest snapshot date among the inputs, so stale data shows up.
-- **On target** respects direction. CM13 counts down.
+- **On target** respects direction. CM2 and CM13 count down.
 
 ## The KPI page
 
