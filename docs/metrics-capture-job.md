@@ -132,6 +132,21 @@ once the month has landed.
 Each run writes a summary to the workflow run page, listing every measurement captured and
 every read that failed.
 
+## The Slack summary
+
+The run that completes a month posts its KPI summary to Slack: every tracked measure, its
+change from the month before, and a link to the KPI page. It reads the month back from the
+store, so the message shows what the page shows.
+
+It posts only when that run wrote something, every read answered and every write landed.
+So a partial month is never announced, and the later scheduled days, which write nothing,
+do not post it again. A dry run never posts.
+
+The webhook is the `SLACK_WEBHOOK_URL` secret, and `DASHBOARD_URL` sets the link (it
+defaults to the production dashboard). Without the webhook the post is skipped and the
+capture still succeeds. If Slack rejects the post, the month is still stored; the run fails
+and says so under **Slack**, without logging the webhook.
+
 ## Running it by hand
 
 From the Actions tab, run **Capture monthly metrics**. **dry_run** is on by default, because
