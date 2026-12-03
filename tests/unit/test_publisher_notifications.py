@@ -16,6 +16,7 @@ from stewards.monitors.publisher_notifications import (
     COLUMNS,
     FOLLOW_UP_DAYS,
     NOTES_MAX,
+    PLATFORM_NAMES,
     PUBLISHER_LINK_TEXT,
     STATUSES,
     alert_reasons,
@@ -26,7 +27,9 @@ from stewards.monitors.publisher_notifications import (
     created_text,
     filter_options,
     has_alert,
+    importance_text,
     needs_seasonal_check,
+    platform_label,
     problem_alert,
     problem_frame,
     problems_json,
@@ -128,7 +131,13 @@ def listing() -> list[PublisherNotification]:
         row(id="pn_a", publisher_name="Alpha", oldest_days_open=3),
         row(id="pn_b", publisher_name="Bravo", oldest_days_open=20),
         row(id="pn_c", publisher_name="Charlie", date_contacted=None, oldest_days_open=1),
-        row(id="pn_d", publisher_name="Delta", status="closed", stakeholder="Council"),
+        row(
+            id="pn_d",
+            publisher_name="Delta",
+            status="closed",
+            stakeholder="Council",
+            provider="app.bookteq.com",
+        ),
     ]
 
 
@@ -149,7 +158,70 @@ def test_filters_combine() -> None:
 
 
 def test_filter_options_skip_blanks() -> None:
-    assert filter_options(listing()) == (["closed", "in_progress"], ["Council"])
+    assert filter_options(listing()) == (["closed", "in_progress"], ["Council"], ["Bookteq"])
+
+
+def test_filter_options_of_an_empty_list_are_empty() -> None:
+    assert filter_options([]) == ([], [], [])
+
+
+def test_the_platform_filter_matches_the_label_and_skips_rows_without_one() -> None:
+    rows = [
+        row(id="pn_a", provider="app.bookteq.com"),
+        row(id="pn_b", provider="opendata.leisurecloud.live"),
+        row(id="pn_c"),
+    ]
+    assert [r.id for r in apply_filters(rows, platform="Bookteq")] == ["pn_a"]
+    assert apply_filters(rows, platform="Legend") == []
+    assert [r.id for r in apply_filters(rows)] == ["pn_a", "pn_b", "pn_c"]
+
+
+def test_search_also_matches_the_platform() -> None:
+    rows = [row(id="pn_a", provider="opendata.leisurecloud.live"), row(id="pn_b")]
+    assert [r.id for r in apply_filters(rows, search="leisurecloud")] == ["pn_a"]
+
+
+# --- publisher size and platform ----------------------------------------------------------
+
+
+def test_a_known_host_reads_as_its_platform_name() -> None:
+    assert platform_label("app.bookteq.com") == "Bookteq"
+    assert set(PLATFORM_NAMES.values()) >= {"Bookteq", "LeisureCloud", "Legend"}
+
+
+def test_an_unknown_host_shows_as_is_and_none_is_em_dash() -> None:
+    assert platform_label("new.platform.example") == "new.platform.example"
+    assert platform_label(None) == EMPTY
+    assert platform_label("") == EMPTY
+
+
+def test_importance_text_gives_the_size_and_share() -> None:
+    sized = row(typical_opportunities=78929, opportunity_share=0.0908)
+    assert importance_text(sized) == (
+        "Typical opportunities: 78,929 (9.1% of all publishers), median of the last 120 days"
+    )
+
+
+def test_importance_text_without_a_share_leaves_it_out() -> None:
+    assert importance_text(row(typical_opportunities=0)) == (
+        "Typical opportunities: 0, median of the last 120 days"
+    )
+
+
+def test_no_importance_text_without_a_figure() -> None:
+    assert importance_text(row(opportunity_share=0.5)) is None
+
+
+def test_the_size_cell_is_numeric_and_blank_when_unknown() -> None:
+    rows = [
+        row(id="pn_a", typical_opportunities=12500, provider="app.bookteq.com"),
+        row(id="pn_b"),
+    ]
+    frame = to_dataframe(rows, TODAY)
+    assert frame.iloc[0]["Typical opportunities"] == 12500
+    assert frame["Typical opportunities"].isna().tolist() == [False, True]
+    assert list(frame["Platform"]) == ["Bookteq", EMPTY]
+    assert list(tone_frame(rows, TODAY)["Typical opportunities"]) == ["", ""]
 
 
 def test_table_and_tones_line_up() -> None:
@@ -157,7 +229,12 @@ def test_table_and_tones_line_up() -> None:
     frame, tones = to_dataframe(rows, TODAY), tone_frame(rows, TODAY)
 
     assert list(frame.columns) == list(COLUMNS) == list(tones.columns)
-    assert list(frame.columns)[:2] == ["Publisher", "Needs attention"]
+    assert list(frame.columns)[:4] == [
+        "Publisher",
+        "Typical opportunities",
+        "Platform",
+        "Needs attention",
+    ]
     assert "Responsible" in frame.columns
     assert len(frame) == len(tones) == 4
     assert tones.iloc[1]["Oldest open"] == Tone.RED.value

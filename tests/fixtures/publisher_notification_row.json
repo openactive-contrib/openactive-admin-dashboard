@@ -43,7 +43,10 @@
             }
         ],
         "created_at": "2026-10-01T09:00:00Z",
-        "updated_at": "2026-10-13T10:02:00Z"
+        "updated_at": "2026-10-13T10:02:00Z",
+        "typical_opportunities": 12500,
+        "opportunity_share": 0.021,
+        "provider": "opendata.leisurecloud.live"
     },
     "meta": {
         "snapshot_date": "2026-10-13",

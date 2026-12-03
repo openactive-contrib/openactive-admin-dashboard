@@ -99,12 +99,12 @@ def _render_kpis(summary: PublisherNotificationSummary) -> None:
 
 
 def _render_filters(rows: list[PublisherNotification]) -> list[PublisherNotification]:
-    statuses, stakeholders = pn.filter_options(rows)
-    search_col, status_col, stakeholder_col, closed_col = st.columns(
-        [3, 2, 2, 1.4], vertical_alignment="bottom"
+    statuses, stakeholders, platforms = pn.filter_options(rows)
+    search_col, status_col, stakeholder_col, platform_col, closed_col = st.columns(
+        [3, 2, 2, 2, 1.4], vertical_alignment="bottom"
     )
     search = search_col.text_input(
-        "Search", placeholder="Publisher, id or contact", key="pn_search"
+        "Search", placeholder="Publisher, id, contact or platform", key="pn_search"
     )
     status = status_col.selectbox(
         "Status",
@@ -118,12 +118,19 @@ def _render_filters(rows: list[PublisherNotification]) -> list[PublisherNotifica
         format_func=lambda value: value or "Any",
         key="pn_stakeholder",
     )
+    platform = platform_col.selectbox(
+        pn.PLATFORM,
+        [ANY, *platforms],
+        format_func=lambda value: value or "Any",
+        key="pn_platform",
+    )
     show_closed = closed_col.toggle("Show closed", key="pn_show_closed")
     return pn.apply_filters(
         rows,
         search=search,
         status=status or ANY,
         stakeholder=stakeholder or ANY,
+        platform=platform or ANY,
         # Choosing "Closed" in the dropdown is asking to see closed rows.
         show_closed=show_closed or status == "closed",
     )
@@ -158,9 +165,13 @@ def _render_detail(row: PublisherNotification, today: date) -> None:
                     f"{pn.RESPONSIBLE}: {row.stakeholder or '—'}",
                     f"Contact: {row.contact or '—'}",
                     f"Last contacted: {row.date_contacted or '—'}",
+                    f"{pn.PLATFORM}: {pn.platform_label(row.provider)}",
                 ]
             )
         )
+        importance = pn.importance_text(row)
+        if importance:
+            st.caption(importance)
         if row.notes:
             st.text(row.notes)
 

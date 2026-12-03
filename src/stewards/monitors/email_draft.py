@@ -8,7 +8,13 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from stewards.api.models import Incident, NotificationProblem, PublisherNotification
+from stewards.api.models import (
+    DatasetStallDetail,
+    Incident,
+    NotificationProblem,
+    PublisherNotification,
+    StallDetail,
+)
 from stewards.monitors.registry import Monitor, get_monitor
 from stewards.monitors.transforms import EMPTY, parse_detail, resolve_field
 
@@ -55,6 +61,121 @@ _EVIDENCE_FIELDS = {
     "dataset_stall": "last_modified",
     "dataset_future_decline": "drop",
 }
+
+
+# --- stalls: the steward's personal letter ----------------------------------------------
+
+#: Left for the steward to fill in: the stall letter is written in their own name.
+STEWARD_PLACEHOLDER = "[[STEWARD NAME]]"
+
+#: What one stall is called in the subject, per monitor. These monitors get `_stall_letter`.
+_STALL_SUBJECTS = {
+    "dataset_stall": "dataset-wide stall",
+    "single_feed_stall": "feed stall",
+}
+
+
+def _days(days: int | None) -> str:
+    if days is None:
+        return ""
+    return f" ({days} day)" if days == 1 else f" ({days} days)"
+
+
+def _since(day: date | None, days: int | None) -> str:
+    if day is None:
+        return " in the period we monitor."
+    return f" since {day.isoformat()}{_days(days)}."
+
+
+def _stall_lines(monitor: Monitor, incident: Incident) -> list[str]:
+    """One sentence per silent feed, naming it by its endpoint where we know it.
+
+    "Has not published new or updated data" holds whether the feed stopped changing or
+    stopped answering, which is all a stall can tell us.
+    """
+    detail = parse_detail(monitor, incident)
+    if isinstance(detail, DatasetStallDetail):
+        if not detail.feeds:
+            return [
+                "None of the feeds in this dataset has published new or updated data"
+                + _since(detail.last_modified, incident.days_open)
+            ]
+        return [
+            f"{feed.feed_url or feed.feed_name or feed.feed_id or 'One'} feed has not "
+            "published new or updated data" + _since(feed.last_published, feed.consecutive_days)
+            for feed in detail.feeds
+        ]
+    last_modified = detail.last_modified if isinstance(detail, StallDetail) else None
+    name = incident.feed_url or incident.feed_name or "One"
+    return [
+        f"{name} feed has not published new or updated data"
+        + _since(last_modified or incident.first_detected, incident.days_open)
+    ]
+
+
+def _dataset_url(monitor: Monitor, incident: Incident) -> str | None:
+    url = getattr(parse_detail(monitor, incident), "dataset_url", None)
+    return url if isinstance(url, str) and url else None
+
+
+def _stall_subject(monitor: Monitor, incident: Incident) -> str:
+    """The dataset's name where we have it: a feed's own name ("events") says little."""
+    name = getattr(parse_detail(monitor, incident), "dataset_name", None) or (
+        resolve_field(monitor, incident, monitor.summary_field) or incident.publisher_name
+    )
+    return f"OpenActive data check: {name} — {_STALL_SUBJECTS[monitor.id]}"
+
+
+def _stall_letter(
+    subject: str, publisher_name: str, stalls: list[tuple[Monitor, Incident]]
+) -> str:
+    """The steward's letter for one or more stalls, grouped under the dataset they are in."""
+    by_dataset: dict[str | None, list[str]] = {}
+    for monitor, incident in stalls:
+        by_dataset.setdefault(_dataset_url(monitor, incident), []).extend(
+            _stall_lines(monitor, incident)
+        )
+    issues = sum(len(lines) for lines in by_dataset.values())
+    what = (
+        "a potential issue that our analytics systems have identified in one of your data feeds"
+        if issues == 1
+        else "potential issues that our analytics systems have identified in your data feeds"
+    )
+    body: list[str] = []
+    if len(by_dataset) == 1:
+        [(url, lines)] = by_dataset.items()
+        body = [
+            f"We are reaching out to make you aware of {what}" + (f" at {url}" if url else "."),
+            "",
+            *lines,
+        ]
+    else:
+        body = [f"We are reaching out to make you aware of {what}:"]
+        for url, lines in by_dataset.items():
+            body += ["", url or "Other feeds", *lines]
+
+    return "\n".join(
+        [
+            f"Subject: {subject}",
+            "",
+            f"Dear {publisher_name} team,",
+            "",
+            f"My name is {STEWARD_PLACEHOLDER}, I'm a data steward at OpenActive. "
+            "First of all, thank you very much for your ongoing contribution to the "
+            "OpenActive ecosystem. Your data plays an important role in making physical "
+            "activity accessible across the community.",
+            "",
+            *body,
+            "",
+            "We wanted to flag this in case it's unintentional, and are happy to help however "
+            "useful. Please let us know if you have any questions or need any support from us.",
+            "",
+            "Kind regards,",
+            "",
+            STEWARD_PLACEHOLDER,
+            "Data Steward, OpenActive",
+        ]
+    )
 
 
 def _evidence(monitor: Monitor, incident: Incident) -> str:
@@ -121,7 +242,14 @@ def draft_email(
     *,
     sender_name: str = "The ODI data stewards team",
 ) -> str:
-    """A copyable message: what we observed, for how long, and what we need by when."""
+    """A copyable message: what we observed, for how long, and what we need by when.
+
+    A stall is the steward's own letter instead (`_stall_letter`), signed by them.
+    """
+    if monitor.id in _STALL_SUBJECTS:
+        return _stall_letter(
+            _stall_subject(monitor, incident), incident.publisher_name, [(monitor, incident)]
+        )
     observation = _observation(monitor, incident)
     reply_by = (snapshot_date + timedelta(days=REPLY_WINDOW_DAYS)).isoformat()
 
@@ -199,8 +327,9 @@ def draft_publisher_email(
 ) -> str:
     """One message covering every problem on the row; empty if none can be described.
 
-    A single open problem reads exactly as the per-incident draft does. Problems the daily
-    job has marked resolved are reported as cleared, after any that are still open.
+    A single open problem reads exactly as the per-incident draft does, and a row whose
+    open problems are all stalls gets the stall letter. Problems the daily job has marked
+    resolved are reported as cleared, after any that are still open.
     """
     still_open = _known_problems(row, resolved=False)
     resolved = _known_problems(row, resolved=True)
@@ -209,6 +338,13 @@ def draft_publisher_email(
     if len(still_open) == 1 and not resolved:
         monitor, incident, _ = still_open[0]
         return draft_email(monitor, incident, snapshot_date, sender_name=sender_name)
+    if not resolved and all(monitor.id in _STALL_SUBJECTS for monitor, _, _ in still_open):
+        return _stall_letter(
+            f"OpenActive data check: {row.publisher_name} — "
+            f"{_issues(len(still_open)).replace('issue', 'feed stall')}",
+            row.publisher_name,
+            [(monitor, incident) for monitor, incident, _ in still_open],
+        )
 
     if not still_open:
         cleared = (

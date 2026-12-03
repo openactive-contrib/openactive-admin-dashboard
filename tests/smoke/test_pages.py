@@ -572,6 +572,8 @@ def test_notification_list_hides_closed_rows_by_default() -> None:
     assert "https://dummy-leisure.example.org/openactive#Dummy%20Leisure" in set(
         frame["Publisher"]
     )
+    assert list(frame.columns)[1:3] == ["Typical opportunities", "Platform"]
+    assert set(frame["Platform"]) == {"LeisureCloud", "Bookteq"}
     text = text_of(app)
     assert "Snapshot 2026-10-13" in text
     assert "Stored work list · updated as you save" in text
@@ -582,6 +584,13 @@ def test_notification_list_shows_closed_rows_on_request() -> None:
     app = run("01_publisher_notifications.py")
     app.toggle(key="pn_show_closed").set_value(True).run()
     assert len(app.dataframe[0].value) == 3
+
+
+def test_notification_list_filters_by_platform() -> None:
+    app = run("01_publisher_notifications.py")
+    app.selectbox(key="pn_platform").set_value("Bookteq").run()
+    assert not app.exception, [e.value for e in app.exception]
+    assert list(app.dataframe[0].value["Platform"]) == ["Bookteq"]
 
 
 def test_the_notebooks_page_links_each_notebook_to_colab() -> None:

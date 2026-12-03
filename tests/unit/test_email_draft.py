@@ -7,6 +7,7 @@ from datetime import date, datetime
 from stewards.api.models import Incident, PublisherNotification
 from stewards.monitors.email_draft import (
     REPLY_WINDOW_DAYS,
+    STEWARD_PLACEHOLDER,
     draft_email,
     draft_publisher_email,
     subject_line,
@@ -17,27 +18,27 @@ from stewards.monitors.transforms import EMPTY
 SNAPSHOT = date(2026, 8, 21)
 
 STALL_GOLDEN = """\
-Subject: OpenActive data check: scheduled-sessions — single-feed stalls
+Subject: OpenActive data check: Freedom Leisure Sessions — feed stall
 
-Hello Freedom Leisure team,
+Dear Freedom Leisure team,
 
-We monitor the OpenActive feeds you publish as part of the open data service.
-In our snapshot of 2026-08-21, the feed still responds with HTTP 200, but the most recent \
-modified timestamp has not advanced for 22 days. The last change we recorded was 2026-07-30.
+My name is [[STEWARD NAME]], I'm a data steward at OpenActive. First of all, thank you \
+very much for your ongoing contribution to the OpenActive ecosystem. Your data plays an \
+important role in making physical activity accessible across the community.
 
-Feed: scheduled-sessions
-Feed type: ScheduledSession
-Endpoint: https://opendata.freedom-leisure.example.org/openactive/scheduled-sessions
-First detected: 2026-07-30 (22 days open)
+We are reaching out to make you aware of a potential issue that our analytics systems have \
+identified in one of your data feeds at https://opendata.freedom-leisure.example.org/openactive/
 
-Could you confirm whether the export that populates this feed is still running,
-and let us know by 2026-08-26 if you need help investigating.
+https://opendata.freedom-leisure.example.org/openactive/scheduled-sessions feed has not \
+published new or updated data since 2026-07-30 (22 days).
 
-No action is needed on our side once the feed resumes; the check clears itself
-on the next daily snapshot.
+We wanted to flag this in case it's unintentional, and are happy to help however useful. \
+Please let us know if you have any questions or need any support from us.
 
-Thank you,
-The ODI data stewards team"""
+Kind regards,
+
+[[STEWARD NAME]]
+Data Steward, OpenActive"""
 
 
 def stall_incident(**overrides: object) -> Incident:
@@ -54,7 +55,11 @@ def stall_incident(**overrides: object) -> Incident:
             "days_open": 22,
             "past_threshold": True,
             "status": "contact_due",
-            "detail": {"last_modified": "2026-07-30"},
+            "detail": {
+                "last_modified": "2026-07-30",
+                "dataset_url": "https://opendata.freedom-leisure.example.org/openactive/",
+                "dataset_name": "Freedom Leisure Sessions",
+            },
         }
         | overrides
     )
@@ -66,9 +71,9 @@ def test_stall_draft_matches_the_golden_copy() -> None:
 
 
 def test_draft_names_the_monitor_and_the_days_open() -> None:
-    draft = draft_email(get_monitor("single_feed_stall"), stall_incident(), SNAPSHOT)
-    assert "22 days" in draft
-    assert "single-feed stalls" in draft
+    draft = draft_email(get_monitor("feed_ingestion_error"), stall_incident(), SNAPSHOT)
+    assert "22 consecutive days" in draft
+    assert "feed ingestion errors" in draft
 
 
 def test_ingestion_draft_uses_the_last_successful_ingestion() -> None:
@@ -83,28 +88,57 @@ def test_ingestion_draft_uses_the_last_successful_ingestion() -> None:
 
 
 def test_reply_window_is_measured_from_the_snapshot() -> None:
-    draft = draft_email(get_monitor("single_feed_stall"), stall_incident(), SNAPSHOT)
+    draft = draft_email(get_monitor("feed_ingestion_error"), stall_incident(), SNAPSHOT)
     assert f"by {(SNAPSHOT.replace(day=SNAPSHOT.day + REPLY_WINDOW_DAYS)).isoformat()}" in draft
 
 
 def test_missing_evidence_falls_back_to_first_detected() -> None:
-    incident = stall_incident(detail={})
-    draft = draft_email(get_monitor("single_feed_stall"), incident, SNAPSHOT)
-    assert "The last change we recorded was 2026-07-30." in draft
+    incident = stall_incident(monitor_id="feed_ingestion_error", detail={})
+    draft = draft_email(get_monitor("feed_ingestion_error"), incident, SNAPSHOT)
+    assert "The last successful ingestion was 2026-07-30." in draft
+
+
+def test_a_stall_without_its_last_change_dates_from_first_detected() -> None:
+    draft = draft_email(get_monitor("single_feed_stall"), stall_incident(detail={}), SNAPSHOT)
+    assert "since 2026-07-30 (22 days)." in draft
+    # No dataset to point at: the sentence ends rather than trailing off into "at".
+    assert "one of your data feeds." in draft
 
 
 def test_missing_optional_fields_render_as_em_dash() -> None:
-    incident = stall_incident(feed_name=None, feed_type=None, feed_url=None)
-    draft = draft_email(get_monitor("single_feed_stall"), incident, SNAPSHOT)
+    incident = stall_incident(
+        monitor_id="feed_ingestion_error", feed_name=None, feed_type=None, feed_url=None
+    )
+    draft = draft_email(get_monitor("feed_ingestion_error"), incident, SNAPSHOT)
     assert f"Feed: {EMPTY}" in draft
     assert f"Endpoint: {EMPTY}" in draft
     assert "OpenActive feed" in draft
 
 
 def test_boundary_incident_reads_naturally() -> None:
-    draft = draft_email(get_monitor("single_feed_stall"), stall_incident(days_open=7), SNAPSHOT)
-    assert "for 7 days" in draft
+    monitor = get_monitor("feed_ingestion_error")
+    draft = draft_email(monitor, stall_incident(days_open=7), SNAPSHOT)
+    assert "on 7 consecutive days" in draft
     assert "(7 days open)" in draft
+
+
+def test_a_one_day_stall_reads_in_the_singular() -> None:
+    draft = draft_email(get_monitor("single_feed_stall"), stall_incident(days_open=1), SNAPSHOT)
+    assert "since 2026-07-30 (1 day)." in draft
+    monitor = get_monitor("single_feed_stall")
+    unaged = draft_email(monitor, stall_incident(days_open=None), SNAPSHOT)
+    assert "since 2026-07-30.\n" in unaged
+
+
+def test_a_stall_feed_without_an_endpoint_is_named_and_the_subject_falls_back() -> None:
+    incident = stall_incident(feed_url=None, detail={"last_modified": "2026-07-30"})
+    draft = draft_email(get_monitor("single_feed_stall"), incident, SNAPSHOT)
+    assert "scheduled-sessions feed has not published" in draft
+    assert draft.startswith("Subject: OpenActive data check: scheduled-sessions — feed stall")
+    nameless = stall_incident(feed_url=None, feed_name=None, detail={})
+    draft = draft_email(get_monitor("single_feed_stall"), nameless, SNAPSHOT)
+    assert "One feed has not published" in draft
+    assert draft.startswith("Subject: OpenActive data check: Freedom Leisure — feed stall")
 
 
 def test_copy_tone_has_no_exclamation_or_emoji() -> None:
@@ -116,9 +150,18 @@ def test_copy_tone_has_no_exclamation_or_emoji() -> None:
 
 def test_sender_name_is_overridable() -> None:
     draft = draft_email(
-        get_monitor("single_feed_stall"), stall_incident(), SNAPSHOT, sender_name="A Steward"
+        get_monitor("feed_ingestion_error"), stall_incident(), SNAPSHOT, sender_name="A Steward"
     )
     assert draft.endswith("A Steward")
+
+
+def test_the_stall_letter_is_left_for_the_steward_to_sign() -> None:
+    draft = draft_email(
+        get_monitor("single_feed_stall"), stall_incident(), SNAPSHOT, sender_name="A Steward"
+    )
+    assert draft.count(STEWARD_PLACEHOLDER) == 2
+    assert draft.endswith(f"{STEWARD_PLACEHOLDER}\nData Steward, OpenActive")
+    assert "A Steward" not in draft
 
 
 def test_subject_line_falls_back_when_the_feed_is_unnamed() -> None:
@@ -207,28 +250,26 @@ def test_the_orphan_draft_falls_back_when_the_count_is_absent() -> None:
 # --- a monitor whose incident is a whole dataset -------------------------------------------
 
 DATASET_STALL_GOLDEN = """\
-Subject: OpenActive data check: Shirley High School Facilities — dataset-wide stalls
+Subject: OpenActive data check: Shirley High School Facilities — dataset-wide stall
 
-Hello Shirley High School team,
+Dear Shirley High School team,
 
-We monitor the OpenActive feeds you publish as part of the open data service.
-In our snapshot of 2026-08-21, every feed in this dataset has stopped publishing new or \
-updated items, and has been silent for 9 days. The last change we recorded on any of them \
-was 2026-09-01. Nothing new is reaching the services that consume your data.
+My name is [[STEWARD NAME]], I'm a data steward at OpenActive. First of all, thank you \
+very much for your ongoing contribution to the OpenActive ecosystem. Your data plays an \
+important role in making physical activity accessible across the community.
 
-Dataset: Shirley High School Facilities
-Feeds: 2
-Endpoint: https://shirleyhighschool.bookteq.com/api/open-active
-First detected: 2026-09-01 (9 days open)
+We are reaching out to make you aware of a potential issue that our analytics systems have \
+identified in one of your data feeds at https://shirleyhighschool.bookteq.com/api/open-active
 
-Could you confirm whether the export that populates this dataset is still running,
-and let us know by 2026-08-26 if you need help investigating.
+None of the feeds in this dataset has published new or updated data since 2026-09-01 (9 days).
 
-No action is needed on our side once the dataset resumes; the check clears itself
-on the next daily snapshot.
+We wanted to flag this in case it's unintentional, and are happy to help however useful. \
+Please let us know if you have any questions or need any support from us.
 
-Thank you,
-The ODI data stewards team"""
+Kind regards,
+
+[[STEWARD NAME]]
+Data Steward, OpenActive"""
 
 
 def dataset_stall_incident(**overrides: object) -> Incident:
@@ -282,18 +323,45 @@ def test_the_subject_falls_back_to_the_monitors_own_noun() -> None:
 
 
 def test_an_identifying_field_the_api_did_not_send_reads_em_dash() -> None:
-    monitor = get_monitor("dataset_stall")
-    draft = draft_email(monitor, dataset_stall_incident(feed_count=None), SNAPSHOT)
-    assert f"Feeds: {EMPTY}" in draft
-    assert "Dataset: Shirley High School Facilities" in draft
+    monitor = get_monitor("dataset_orphaned_children")
+    draft = draft_email(monitor, orphan_incident(dataset_url=None), SNAPSHOT)
+    assert f"Endpoint: {EMPTY}" in draft
+    assert "Dataset: Played Sessions and Facilities" in draft
 
 
-def test_the_stall_draft_still_names_a_feed() -> None:
+def test_a_dataset_stall_names_each_silent_feed() -> None:
+    feeds = [
+        {
+            "feed_name": "slots",
+            "feed_url": "https://shirleyhighschool.bookteq.com/api/open-active/slots",
+            "last_published": "2026-09-01",
+            "consecutive_days": 9,
+        },
+        # Stored before the API sent feed URLs: named by its short name instead.
+        {"feed_name": "facility-uses", "last_published": "2026-08-20", "consecutive_days": 21},
+        # Never seen to publish inside the window the monitor looks back over.
+        {"feed_id": "feed_never", "last_published": None, "consecutive_days": None},
+    ]
+    incident = dataset_stall_incident(detail={"last_modified": "2026-09-01", "feeds": feeds})
+    draft = draft_email(get_monitor("dataset_stall"), incident, SNAPSHOT)
+    assert (
+        "potential issues that our analytics systems have identified in your data feeds at "
+        "https://shirleyhighschool.bookteq.com/api/open-active\n"
+    ) in draft
+    assert (
+        "https://shirleyhighschool.bookteq.com/api/open-active/slots feed has not published "
+        "new or updated data since 2026-09-01 (9 days).\n"
+        "facility-uses feed has not published new or updated data since 2026-08-20 (21 days).\n"
+        "feed_never feed has not published new or updated data in the period we monitor.\n"
+    ) in draft
+
+
+def test_the_ingestion_draft_still_names_a_feed() -> None:
     """The default entity and identifying block, unchanged for the feed-level monitors."""
-    monitor = get_monitor("single_feed_stall")
+    monitor = get_monitor("feed_ingestion_error")
     assert monitor.entity == "feed"
     draft = draft_email(monitor, stall_incident(), SNAPSHOT)
-    assert "this feed" in draft
+    assert "the feed" in draft
     assert "Feed type: ScheduledSession" in draft
     assert "Dataset:" not in draft
 
@@ -467,6 +535,47 @@ def test_unknown_monitors_are_left_out_of_the_email() -> None:
     draft = draft_publisher_email(row, NOTIFICATION_SNAPSHOT)
     assert "not_a_monitor" not in draft
     assert "1." not in draft
+
+
+def other_stall(dataset_url: str) -> dict[str, object]:
+    return {
+        **STALL_PROBLEM,
+        "feed_name": "slots",
+        "feed_url": f"{dataset_url}slots",
+        "days_open": 6,
+        "detail": {"last_modified": "2026-10-07", "dataset_url": dataset_url},
+    }
+
+
+def test_a_row_of_stalls_in_one_dataset_is_one_letter() -> None:
+    site = "https://opendata.dummy-leisure.example.org/"
+    first = {**STALL_PROBLEM, "detail": {"last_modified": "2026-09-30", "dataset_url": site}}
+    draft = draft_publisher_email(notification(first, other_stall(site)), NOTIFICATION_SNAPSHOT)
+    assert draft.startswith("Subject: OpenActive data check: Dummy Leisure — 2 feed stalls\n")
+    assert (
+        f"identified in your data feeds at {site}\n\n"
+        f"{site}scheduled-sessions feed has not published new or updated data since "
+        "2026-09-30 (12 days).\n"
+        f"{site}slots feed has not published new or updated data since 2026-10-07 (6 days).\n"
+    ) in draft
+    assert draft.endswith("Data Steward, OpenActive")
+
+
+def test_stalls_in_two_datasets_are_listed_under_each() -> None:
+    one, two = "https://one.example.org/", "https://two.example.org/"
+    draft = draft_publisher_email(
+        notification(other_stall(one), other_stall(two)), NOTIFICATION_SNAPSHOT
+    )
+    assert "identified in your data feeds:\n\nhttps://one.example.org/\n" in draft
+    assert "\n\nhttps://two.example.org/\nhttps://two.example.org/slots feed" in draft
+
+
+def test_a_stall_beside_another_kind_of_problem_keeps_the_numbered_email() -> None:
+    draft = draft_publisher_email(
+        notification(STALL_PROBLEM, INGESTION_PROBLEM), NOTIFICATION_SNAPSHOT
+    )
+    assert STEWARD_PLACEHOLDER not in draft
+    assert "1. Single-feed stalls:" in draft
 
 
 def test_no_describable_problems_gives_no_draft() -> None:

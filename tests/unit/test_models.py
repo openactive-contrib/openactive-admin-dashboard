@@ -302,6 +302,24 @@ def test_the_save_body_carries_every_field_and_the_evidence_untouched() -> None:
     }
 
 
+def test_the_read_only_profile_parses_and_is_never_saved() -> None:
+    row = notification(
+        typical_opportunities=12500, opportunity_share=0.021, provider="app.bookteq.com"
+    )
+    assert row.typical_opportunities == 12500
+    assert row.opportunity_share == pytest.approx(0.021)
+    assert row.provider == "app.bookteq.com"
+    payload = row.to_body().to_payload()
+    assert not {"typical_opportunities", "opportunity_share", "provider"} & set(payload)
+
+
+def test_a_row_from_an_api_without_the_profile_reads_it_as_unknown() -> None:
+    row = notification(typical_opportunities=None)
+    assert row.typical_opportunities is None
+    assert row.opportunity_share is None
+    assert row.provider is None
+
+
 def test_summary_counts_stay_unknown_when_not_reported() -> None:
     summary = PublisherNotificationSummary.model_validate({"publishers": 7})
     assert summary.publishers == 7
