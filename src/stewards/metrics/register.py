@@ -1,4 +1,4 @@
-"""The 18 dashboard-sourced measures of the KPI framework, as data. No I/O.
+"""The 20 dashboard-sourced measures of the KPI framework, as data. No I/O.
 
 One entry per measure, fixing which stored fields it reads and how they combine, so the
 report and the KPI page cannot work a measure out two different ways. The definitions
@@ -26,6 +26,7 @@ class Kind(StrEnum):
 class Unit(StrEnum):
     COUNT = "count"
     PERCENT = "percent"
+    DAYS = "days"
 
 
 class Status(StrEnum):
@@ -122,14 +123,13 @@ MEASURES: tuple[Measure, ...] = (
         Kind.KPI,
         Unit.PERCENT,
         Status.TRACKED,
-        (
-            Source(m.SCHEMA_COMPLIANCE, "feeds_no_missing_required"),
-            Source(m.SCHEMA_COMPLIANCE, "feeds_checked"),
-        ),
-        Combine.RATIO,
+        (Source(m.DATA_QUALITY, "required_properties_completeness"),),
         target=95.0,
         baseline="89%",
-        note="Share of assessed feeds missing no required field.",
+        note=(
+            "Completeness of the required properties, from the data quality summary, "
+            "weighted by items."
+        ),
     ),
     Measure(
         "KPI7",
@@ -150,6 +150,28 @@ MEASURES: tuple[Measure, ...] = (
         "No agreed list of the fields healthcare needs.",
     ),
     # --- critical measures -----------------------------------------------------------------
+    Measure(
+        "CM1",
+        "Dataset addition requests",
+        Kind.CRITICAL,
+        Unit.COUNT,
+        Status.TRACKED,
+        (Source(m.GITHUB, "requests_last_six_months"),),
+        note="Catalogue requests opened in the six months to the end of the month.",
+    ),
+    Measure(
+        "CM2",
+        "Time to merge a dataset request",
+        Kind.CRITICAL,
+        Unit.DAYS,
+        Status.TRACKED,
+        (Source(m.GITHUB, "merge_days_last_six_months"),),
+        higher_is_better=False,
+        note=(
+            "Mean days from opened to merged, over requests merged in the last six "
+            "months. Measured from opened: the API records no approval time."
+        ),
+    ),
     _not_tracked(
         "CM3",
         "Opportunities in priority activities",
@@ -164,12 +186,17 @@ MEASURES: tuple[Measure, ...] = (
         Status.NEEDS_LIST,
         "Waiting on the priority places, as ONS district codes.",
     ),
-    _not_tracked(
+    Measure(
         "CM5",
         "Opportunities with accessibility information",
         Kind.CRITICAL,
-        Status.NEEDS_API,
-        "Needs an opportunities-by-field-presence endpoint.",
+        Unit.PERCENT,
+        Status.TRACKED,
+        (Source(m.FEED_QUALITY, "completeness_accessibility_support_weighted"),),
+        note=(
+            "Share of future opportunities with accessibility support, weighted by "
+            "volume. Counts that one field, not accessibility in any field."
+        ),
     ),
     Measure(
         "CM6",

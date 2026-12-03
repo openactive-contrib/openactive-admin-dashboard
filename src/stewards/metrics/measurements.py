@@ -21,11 +21,13 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 
 from stewards.api.models import (
     ActivityCoverageSummaryResponse,
     AnalyticsSummary,
+    CatalogRequestPage,
+    DataQualitySummaryResponse,
     EcosystemGrowthResponse,
     FeedQualityResponse,
     MetricMeasurement,
@@ -42,6 +44,22 @@ SUMMARY = "summary"
 ANALYTICS_SUMMARY = "analytics_summary"
 ECOSYSTEM_GROWTH = "ecosystem_growth"
 SCHEMA_COMPLIANCE = "schema_compliance"
+DATA_QUALITY = "data_quality"
+GITHUB = "github"
+
+DATA_QUALITY_FIELDS = (
+    "required_properties_completeness",
+    "required_properties_completeness_per_feed",
+    "accessibility_support_completeness",
+)
+GITHUB_SUMMARY_FIELDS = (
+    "open",
+    "awaiting_first_contact",
+    "median_first_contact_hours",
+    "median_merge_hours",
+)
+#: CM1 and CM2 are judged over a rolling six months, as the framework asks.
+WINDOW_MONTHS = 6
 
 #: Decimal places on a computed rate. The payload's own figures are stored as sent.
 PRECISION = 4
@@ -301,3 +319,70 @@ def ecosystem_measurements(
             ),
         )
     return ()
+
+
+def data_quality_measurements(
+    period: date, response: DataQualitySummaryResponse
+) -> tuple[MetricMeasurement, ...]:
+    """The estate's data quality headline figures. KPI6 reads the first."""
+    return tuple(
+        _declared(
+            period,
+            DATA_QUALITY,
+            response.data,
+            DATA_QUALITY_FIELDS,
+            response.meta.snapshot_date,
+        )
+    )
+
+
+def _month_start(period: date, offset: int) -> date:
+    """The first day of the month `offset` months after `period` (negative for before)."""
+    index = period.year * 12 + period.month - 1 + offset
+    return date(index // 12, index % 12 + 1, 1)
+
+
+def _within(moment: datetime | None, start: date, end: date) -> bool:
+    return moment is not None and start <= moment.date() < end
+
+
+def catalog_request_measurements(
+    period: date, response: CatalogRequestPage
+) -> tuple[MetricMeasurement, ...]:
+    """CM1 and CM2 from the dataset addition requests, over the six months to `period`.
+
+    CM1 counts requests opened in the window. CM2 is the mean days from opened to
+    merged, over requests merged in the window: the API records no approval time, so
+    "opened" stands in for it. No merge in the window stores null, not zero.
+    """
+    snapshot = response.meta.snapshot_date
+    end = _month_start(period, 1)
+    start = _month_start(period, 1 - WINDOW_MONTHS)
+    rows = response.data
+
+    opened_in_window = sum(1 for r in rows if _within(r.created_at, start, end))
+    opened_in_month = sum(1 for r in rows if _within(r.created_at, period, end))
+    merge_hours = [
+        r.completion_hours
+        for r in rows
+        if r.status == "merged"
+        and r.completion_hours is not None
+        and _within(r.completed_at, start, end)
+    ]
+    merge_days = sum(merge_hours) / len(merge_hours) / 24 if merge_hours else None
+
+    return (
+        measure(
+            period, GITHUB, "requests_last_six_months", opened_in_window, snapshot_date=snapshot
+        ),
+        measure(period, GITHUB, "requests_opened", opened_in_month, snapshot_date=snapshot),
+        measure(
+            period,
+            GITHUB,
+            "merge_days_last_six_months",
+            None if merge_days is None else round(merge_days, PRECISION),
+            denominator=len(merge_hours),
+            snapshot_date=snapshot,
+        ),
+        *_declared(period, GITHUB, response.summary, GITHUB_SUMMARY_FIELDS, snapshot),
+    )

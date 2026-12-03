@@ -1126,3 +1126,47 @@ class MetricSnapshotRow(MetricMeasurement):
 class MetricSnapshotPage(ApiModel):
     data: tuple[MetricSnapshotRow, ...] = ()
     meta: Meta
+
+
+# --- data quality summary ----------------------------------------------------------------
+
+
+class DataQualitySummary(ApiModel):
+    #: Item-weighted share of spec-required properties present (KPI6).
+    required_properties_completeness: float | None = None
+    required_properties_completeness_per_feed: float | None = None
+    accessibility_support_completeness: float | None = None
+
+
+class DataQualitySummaryResponse(ApiModel):
+    data: DataQualitySummary
+    meta: Meta
+
+
+# --- catalog requests (GitHub) -----------------------------------------------------------
+
+
+class CatalogRequest(ApiModel):
+    number: int
+    created_at: datetime
+    status: str
+    first_contact_hours: float | None = None
+    completed_at: datetime | None = None
+    completion_hours: float | None = None
+
+
+class CatalogRequestSummary(ApiModel):
+    total: int = 0
+    open: int = 0
+    merged: int = 0
+    closed: int = 0
+    awaiting_first_contact: int = 0
+    median_first_contact_hours: float | None = None
+    median_merge_hours: float | None = None
+    median_close_hours: float | None = None
+
+
+class CatalogRequestPage(ApiModel):
+    data: tuple[CatalogRequest, ...] = ()
+    summary: CatalogRequestSummary
+    meta: Meta

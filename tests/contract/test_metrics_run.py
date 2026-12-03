@@ -35,6 +35,8 @@ def mock_api(router: respx.MockRouter, *, missing: str | None = None) -> None:
         "summary": (f"{BASE}/admin/summary", "summary"),
         "analytics": (f"{BASE}/summary", "analytics_summary"),
         "growth": (f"{BASE}/admin/ecosystem-growth-trend", "ecosystem_growth"),
+        "data_quality": (f"{BASE}/admin/data-quality/summary", "data_quality_summary"),
+        "catalog": (f"{BASE}/admin/catalog-requests", "catalog_requests"),
     }
     for name, (url, fixture) in reads.items():
         route = router.get(url)
@@ -312,6 +314,80 @@ def test_the_run_is_written_to_the_step_summary(tmp_path: Path) -> None:
     runner.run({**ENV, "GITHUB_STEP_SUMMARY": str(summary)}, now=DECEMBER)
 
     assert "Metric capture for November 2026" in summary.read_text()
+
+
+# --- the Slack summary ----------------------------------------------------------------
+
+WEBHOOK = "https://hooks.slack.test/kpi"
+
+
+def slack_mock(router: respx.MockRouter, status: int = 200) -> respx.Route:
+    return router.post(WEBHOOK).respond(status)
+
+
+@respx.mock
+def test_the_run_that_completes_the_month_posts_the_kpi_summary() -> None:
+    mock_api(respx.mock)
+    respx.post(SNAPSHOTS).respond(201, json=load_sample("metric_snapshots"))
+    post = slack_mock(respx.mock)
+    env = {**ENV, "SLACK_WEBHOOK_URL": WEBHOOK, "DASHBOARD_URL": "https://dash.test/"}
+
+    assert runner.run(env, now=DECEMBER) == 0
+
+    body = json.loads(post.calls.last.request.content)
+    text = json.dumps(body)
+    assert "KPI report for November 2026" in text
+    assert "https://dash.test/kpis" in text
+
+
+@respx.mock
+def test_a_month_with_a_failed_read_is_not_announced() -> None:
+    mock_api(respx.mock, missing="analytics")
+    respx.post(SNAPSHOTS).respond(201, json=load_sample("metric_snapshots"))
+    post = slack_mock(respx.mock)
+
+    assert runner.run({**ENV, "SLACK_WEBHOOK_URL": WEBHOOK}, now=DECEMBER) == 1
+    assert not post.called
+
+
+@respx.mock
+def test_a_dry_run_does_not_post() -> None:
+    mock_api(respx.mock)
+    post = slack_mock(respx.mock)
+
+    runner.run({**ENV, "SLACK_WEBHOOK_URL": WEBHOOK}, now=DECEMBER, dry_run=True)
+
+    assert not post.called
+
+
+@respx.mock
+def test_without_a_webhook_the_capture_still_succeeds(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    mock_api(respx.mock)
+    respx.post(SNAPSHOTS).respond(201, json=load_sample("metric_snapshots"))
+
+    assert runner.run(ENV, now=DECEMBER) == 0
+    assert "KPI summary was not posted" in capsys.readouterr().out
+
+
+@respx.mock
+def test_a_rejected_post_is_reported_without_the_webhook(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    mock_api(respx.mock)
+    respx.post(SNAPSHOTS).respond(201, json=load_sample("metric_snapshots"))
+    slack_mock(respx.mock, status=500)
+
+    assert runner.run({**ENV, "SLACK_WEBHOOK_URL": WEBHOOK}, now=DECEMBER) == 1
+
+    out = capsys.readouterr().out
+    assert "KPI summary not posted" in out
+    assert WEBHOOK not in out
+
+
+def test_the_kpi_page_link() -> None:
+    assert runner.kpi_page_url("https://dash.test/") == "https://dash.test/kpis"
 
 
 # --- the command line -----------------------------------------------------------------

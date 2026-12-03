@@ -22,6 +22,7 @@ PAGES = [
     "00_overview.py",
     "01_publisher_notifications.py",
     "05_ecosystem_growth.py",
+    "06_kpis.py",
     "10_dataset_stalls.py",
     "11_single_feed_stalls.py",
     "12_feed_ingestion_errors.py",
@@ -100,7 +101,12 @@ BATCH_PAGES = [
     name
     for name in PAGES
     if name
-    not in {"01_publisher_notifications.py", "05_ecosystem_growth.py", "90_notebooks.py"}
+    not in {
+        "01_publisher_notifications.py",
+        "05_ecosystem_growth.py",
+        "06_kpis.py",
+        "90_notebooks.py",
+    }
 ]
 
 
@@ -768,3 +774,15 @@ def test_the_growth_chart_follows_the_series_picker() -> None:
 def test_the_overview_has_no_growth_card() -> None:
     text = text_of(run("00_overview.py"))
     assert "Growth" not in text
+
+
+KPI_PAGE = "06_kpis.py"
+
+
+def test_kpi_page_states_its_snapshot_and_offers_downloads() -> None:
+    app = run(KPI_PAGE)
+    text = text_of(app)
+    assert "Snapshot 2026-12-01" in text
+    assert "daily batch" in text
+    assert [tab.label for tab in app.tabs] == ["KPIs", "Critical measures"]
+    assert any("measures not tracked yet" in e.label for e in app.expander)

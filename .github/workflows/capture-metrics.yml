@@ -55,6 +55,9 @@ jobs:
           # from the admin one: the API gates `/summary` on `Api:AccessToken`. Unset, the
           # run captures every other figure and names this one as missing.
           ANALYTICS_API_TOKEN: ${{ secrets.ANALYTICS_API_TOKEN }}
+          # The run that completes the month posts its KPI summary here. Unset, it skips
+          # the post and still captures.
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           # Through the environment rather than into the command line, so a hand-typed
           # period cannot become part of the shell line.
           PERIOD: ${{ inputs.period }}

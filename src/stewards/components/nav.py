@@ -35,6 +35,7 @@ LOGO = ASSET_DIR / "openactive-logo.png"
 OVERVIEW_PAGE = "views/00_overview.py"
 PUBLISHER_NOTIFICATIONS_PAGE = "views/01_publisher_notifications.py"
 ECOSYSTEM_GROWTH_PAGE = "views/05_ecosystem_growth.py"
+KPIS_PAGE = "views/06_kpis.py"
 NOTEBOOKS_PAGE = "views/90_notebooks.py"
 
 OVERVIEW_SECTION = "Overview"
@@ -74,7 +75,11 @@ def build_navigation() -> StreamlitPage:
     ]
 
     _pages["ecosystem_growth"] = st.Page(APP_DIR / ECOSYSTEM_GROWTH_PAGE, title="Growth")
-    _sections[ECOSYSTEM_SECTION] = [("ecosystem_growth", _pages["ecosystem_growth"])]
+    _pages["kpis"] = st.Page(APP_DIR / KPIS_PAGE, title="KPIs")
+    _sections[ECOSYSTEM_SECTION] = [
+        ("ecosystem_growth", _pages["ecosystem_growth"]),
+        ("kpis", _pages["kpis"]),
+    ]
 
     for group in groups():
         section: list[tuple[str, StreamlitPage]] = []

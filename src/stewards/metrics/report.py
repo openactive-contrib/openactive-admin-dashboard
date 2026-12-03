@@ -28,6 +28,8 @@ def fmt_value(value: float | None, unit: Unit) -> str:
         return NOT_AVAILABLE
     if unit is Unit.PERCENT:
         return f"{value:.1f}%"
+    if unit is Unit.DAYS:
+        return f"{value:.1f} days"
     return f"{value:,.0f}"
 
 
@@ -36,6 +38,8 @@ def fmt_change(change: float | None, unit: Unit) -> str:
         return "-"
     if unit is Unit.PERCENT:
         return f"{change:+.1f} pts"
+    if unit is Unit.DAYS:
+        return f"{change:+.1f} days"
     return f"{change:+,.0f}"
 
 
