@@ -42,7 +42,8 @@ as a percentage.
 
 ## What it writes
 
-The list holds **one active row per publisher**. Active means Open or In progress.
+The list holds **one active row per publisher**. Active means Open, In progress or Resolved:
+anything but Closed.
 
 - A publisher with no active row gets a new **Open** row, with an id of the form
   `pn_<publisher>-<YYYYMMDD>`. Its `dataset_url` is the dataset of its first problem, and its
@@ -61,20 +62,29 @@ On every active row, the job also brings each problem it recognises up to date:
 
 - If the incident is still open, today's figures replace the stored ones. The rule and the
   date the problem was first recorded are kept.
-- If the incident has closed, the problem is removed. When that leaves the row with no
-  problems, the job adds the note "All problems resolved as of <date>; review and close." It
-  does not change the status: closing a row is a steward's decision.
-- On an **In progress** row, a problem whose incident has closed is not removed straight
-  away. A steward is already talking to that publisher, so the job marks the problem with
-  `resolved_on`, the first day it saw it closed, and otherwise keeps it as stored. The row
-  then needs attention until a steward saves it with a date contacted on or after
-  `resolved_on`; the next run removes the problem. If the incident reopens first, the problem
-  is refreshed and the mark goes. A resolved problem does not count towards the row's
-  oldest open age.
+- If the incident has closed, the problem is marked with `resolved_on`, the first day the job
+  saw it closed. Whether it then stays on the row depends on the rest of the row:
+  - **Every problem on the row is resolved.** They all stay, so you can see what the problems
+    were and check they really are fixed before closing the row. An Open or In progress row
+    in this state is set to **Resolved**, and the job adds the note "All problems resolved as
+    of <date>; review and close." It never closes a row: that is a steward's decision.
+  - **Something on the row is still open, on an Open row.** The resolved problem is removed.
+  - **Something on the row is still open, on an In progress row.** A steward is already
+    talking to that publisher, so the resolved problem stays until a steward saves the row
+    with a date contacted on or after `resolved_on`. Until then the row needs attention. The
+    next run after that removes the problem.
 
-Problems the job does not recognise are kept exactly as stored. That covers problems for a
-monitor the rules do not read, and anything with no feed or dataset to identify it by. The
-job never changes the status, stakeholder, contact or date-contacted fields.
+  If the incident reopens while the problem is still on the row, the problem is refreshed and
+  the mark goes. A resolved problem does not count towards the row's oldest open age.
+
+- A **Resolved** row that has an open problem again, because one came back or a new one was
+  raised for the publisher, goes back to **In progress** if it has a date contacted and to
+  **Open** if not. Its resolved problems are then treated as on that status.
+
+Problems the job does not recognise are kept exactly as stored, and count as still open.
+That covers problems for a monitor the rules do not read, and anything with no feed or
+dataset to identify it by. The job never changes the stakeholder, contact or date-contacted
+fields, and changes the status only between Open or In progress and Resolved, as above.
 
 A problem is identified by its monitor and its feed, or by its monitor and its dataset URL
 when it is a dataset-level problem. This applies to rows a steward typed in by hand as well.

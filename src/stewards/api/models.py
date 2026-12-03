@@ -840,8 +840,8 @@ class NotificationProblem(ApiModel):
     rule_id: str | None = None
     incident_key: str | None = None
     recorded_on: date | None = None
-    #: Also written by the job, on an In progress row only: the day it first saw the incident
-    #: closed. The problem stays on the row until the steward has told the publisher.
+    #: Also written by the job: the day it first saw the incident closed. See
+    #: `stewards.outreach.reconcile` for how long the problem then stays on the row.
     resolved_on: date | None = None
 
     detail: dict[str, Any] = Field(default_factory=dict)
@@ -973,6 +973,7 @@ class PublisherNotificationSummary(ApiModel):
     publishers: int | None = None
     open: int | None = None
     in_progress: int | None = None
+    resolved: int | None = None
     closed: int | None = None
     never_contacted: int | None = None
     alerts: int | None = None

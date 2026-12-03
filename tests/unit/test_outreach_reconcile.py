@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Any
 
+import pytest
+
 from outreach_factory import dataset_incident, feed_incident, row
 from stewards.api.models import Incident, PublisherNotification
 from stewards.outreach.decide import Finding, Snapshot, decide
@@ -157,24 +159,72 @@ def test_new_findings_go_to_the_earliest_active_row() -> None:
 # --- dropping ------------------------------------------------------------------------------
 
 
-def test_a_closed_incident_is_dropped_and_a_now_empty_row_is_flagged_once() -> None:
-    active = row(problems=[stored(STALL)], notes="Emailed.")
+def test_a_row_whose_problems_all_close_keeps_them_marked_and_is_flagged_once() -> None:
+    problem = stored(STALL)
+    active = row(problems=[problem], notes="Emailed.", dataset_url=ALPHA_URL)
     action = only(plan_for(snap(), active))
     assert isinstance(action, Update)
-    assert action.dropped == 1
+    assert action.dropped == 0
+    assert action.stamped == 1
     assert action.resolved
-    assert action.body.problems == []
-    assert action.body.problem_count == 0
-    assert action.body.monitors == ()
+    marked = {**problem, "resolved_on": "2026-10-06"}
+    assert action.body.problems == [marked]
+    assert action.body.problem_count == 1
+    assert action.body.monitors == ("dataset_stall",)
     assert action.body.oldest_days_open is None
     assert (
         action.body.notes
         == "Emailed.\nAll problems resolved as of 2026-10-06; review and close."
     )
-    assert action.body.status == "open"
+    assert action.body.status == "resolved"
+    assert not action.reopened
 
-    again = plan_for(snap(), row(problems=[]))
-    assert again.actions == ()
+    again = row(
+        status="resolved",
+        problems=[marked],
+        notes=action.body.notes,
+        dataset_url=ALPHA_URL,
+        problem_count=1,
+        monitors=["dataset_stall"],
+    )
+    assert plan_for(snap(), again).actions == ()
+
+
+def test_a_row_with_no_problems_is_not_flagged() -> None:
+    assert plan_for(snap(), row(problems=[])).actions == ()
+
+
+def test_an_open_row_drops_a_closed_problem_while_another_is_still_open() -> None:
+    error = feed_incident("feed_ingestion_error", "f1", 12, dataset_url=ALPHA_URL)
+    active = row(problems=[stored(STALL), stored(error)], dataset_url=ALPHA_URL)
+    action = only(plan_for(snap(error), active))
+    assert isinstance(action, Update)
+    assert action.dropped == 1
+    assert action.stamped == 0
+    assert action.refreshed == 1
+    assert not action.resolved
+    assert [p["monitor_id"] for p in action.body.problems] == ["feed_ingestion_error"]
+
+
+def test_a_new_problem_on_an_all_resolved_open_row_drops_the_resolved_ones() -> None:
+    gone = dataset_incident("dataset_stall", 6, dataset_url="https://alpha.example/old")
+    marked = {**stored(gone), "resolved_on": "2026-10-01"}
+    waiting = row(problems=[marked], dataset_url=ALPHA_URL)
+    action = only(plan_for(snap(STALL), waiting))
+    assert isinstance(action, Update)
+    assert action.dropped == 1
+    assert not action.resolved
+    assert [f.rule.id for f in action.added] == ["dataset_stall"]
+    assert [p["incident_key"] for p in action.body.problems] == [STALL_KEY]
+
+
+def test_a_hand_typed_problem_keeps_the_row_open() -> None:
+    unmanaged = {"monitor_id": "feed_quality", "feed_id": "q1"}
+    action = only(plan_for(snap(), row(problems=[unmanaged, stored(STALL)])))
+    assert isinstance(action, Update)
+    assert action.dropped == 1
+    assert not action.resolved
+    assert action.body.problems == [unmanaged]
 
 
 def test_the_resolved_note_starts_the_notes_when_there_were_none() -> None:
@@ -192,16 +242,19 @@ def test_an_in_progress_row_marks_a_closed_problem_resolved_and_keeps_it() -> No
     assert isinstance(action, Update)
     assert action.stamped == 1
     assert action.dropped == 0
-    assert not action.resolved
+    assert action.resolved
     assert action.body.problems == [{**problem, "resolved_on": "2026-10-06"}]
     assert action.body.problem_count == 1
     assert action.body.monitors == ("dataset_stall",)
     assert action.body.oldest_days_open is None
-    assert action.body.notes == "Emailed."
-    assert action.body.status == "in_progress"
+    assert (
+        action.body.notes
+        == "Emailed.\nAll problems resolved as of 2026-10-06; review and close."
+    )
+    assert action.body.status == "resolved"
 
 
-def test_a_resolved_problem_keeps_its_first_resolved_date_and_is_not_rewritten() -> None:
+def test_an_already_all_resolved_in_progress_row_is_set_resolved_without_rewriting() -> None:
     marked = {**stored(STALL), "resolved_on": "2026-10-01"}
     working = row(
         status="in_progress",
@@ -212,26 +265,101 @@ def test_a_resolved_problem_keeps_its_first_resolved_date_and_is_not_rewritten()
         problem_count=1,
         monitors=["dataset_stall"],
     )
-    assert plan_for(snap(), working).actions == ()
+    action = only(plan_for(snap(), working))
+    assert isinstance(action, Update)
+    assert action.resolved
+    assert action.stamped == 0
+    assert action.body.problems == [marked]
+    assert action.body.status == "resolved"
+    assert action.body.notes == "All problems resolved as of 2026-10-06; review and close."
 
 
 def test_a_resolved_problem_is_dropped_once_the_publisher_has_been_told() -> None:
     marked = {**stored(STALL), "resolved_on": "2026-10-01"}
+    error = feed_incident("feed_ingestion_error", "f1", 12, dataset_url=ALPHA_URL)
     for contacted in ("2026-10-01", "2026-10-03"):
         working = row(
             status="in_progress",
-            problems=[marked],
+            problems=[marked, stored(error)],
             dataset_url=ALPHA_URL,
             date_contacted=contacted,
         )
-        action = only(plan_for(snap(), working))
+        action = only(plan_for(snap(error), working))
         assert isinstance(action, Update)
         assert action.dropped == 1
         assert action.stamped == 0
-        assert action.resolved
-        assert action.body.problems == []
+        assert not action.resolved
+        assert [p["monitor_id"] for p in action.body.problems] == ["feed_ingestion_error"]
         assert action.body.status == "in_progress"
-        assert action.body.notes == "All problems resolved as of 2026-10-06; review and close."
+
+
+def test_a_resolved_row_keeps_its_problems_after_the_publisher_is_told() -> None:
+    marked = {**stored(STALL), "resolved_on": "2026-10-01"}
+    waiting = row(
+        status="resolved",
+        problems=[marked],
+        dataset_url=ALPHA_URL,
+        date_contacted="2026-10-03",
+        problem_count=1,
+        monitors=["dataset_stall"],
+    )
+    assert plan_for(snap(), waiting).actions == ()
+
+
+def test_a_status_the_steward_chose_is_left_alone_when_nothing_changes() -> None:
+    marked = {**stored(STALL), "resolved_on": "2026-10-01"}
+    for status in ("closed", " Resolved "):
+        kept = row(
+            status=status,
+            problems=[marked],
+            dataset_url=ALPHA_URL,
+            problem_count=1,
+            monitors=["dataset_stall"],
+        )
+        assert plan_for(snap(), kept).actions == ()
+
+
+@pytest.mark.parametrize(
+    ("contacted", "status", "dropped"),
+    # Contacted before the other problem resolved: it stays until the publisher is told.
+    [(None, "open", 1), ("2026-09-30", "in_progress", 0)],
+)
+def test_a_resolved_row_with_a_problem_back_returns_to_work(
+    contacted: str | None, status: str, dropped: int
+) -> None:
+    other = dataset_incident("dataset_stall", 6, dataset_url="https://alpha.example/old")
+    back = {**stored(STALL), "resolved_on": "2026-10-01"}
+    still = {**stored(other), "resolved_on": "2026-10-01"}
+    waiting = row(
+        status="resolved",
+        problems=[back, still],
+        dataset_url=ALPHA_URL,
+        date_contacted=contacted,
+    )
+    action = only(plan_for(snap(STALL), waiting))
+    assert isinstance(action, Update)
+    assert action.reopened
+    assert not action.resolved
+    assert action.refreshed == 1
+    assert action.dropped == dropped
+    assert action.body.status == status
+    assert "resolved_on" not in action.body.problems[0]
+    assert action.body.notes is None
+
+
+def test_a_new_problem_for_a_resolved_publisher_goes_on_its_row_and_reopens_it() -> None:
+    gone = dataset_incident("dataset_stall", 6, dataset_url="https://alpha.example/old")
+    waiting = row(
+        status="resolved",
+        problems=[{**stored(gone), "resolved_on": "2026-10-01"}],
+        dataset_url=ALPHA_URL,
+    )
+    action = only(plan_for(snap(STALL), waiting))
+    assert isinstance(action, Update)
+    assert action.reopened
+    assert [f.rule.id for f in action.added] == ["dataset_stall"]
+    assert action.body.status == "open"
+    assert [p["incident_key"] for p in action.body.problems] == [STALL_KEY]
 
 
 def test_a_resolved_problem_reopening_is_refreshed_and_loses_its_mark() -> None:
@@ -245,13 +373,6 @@ def test_a_resolved_problem_reopening_is_refreshed_and_loses_its_mark() -> None:
     assert "resolved_on" not in problem
     assert problem["recorded_on"] == EARLIER.isoformat()
     assert action.body.oldest_days_open == 6
-
-
-def test_an_open_row_still_drops_a_closed_problem_without_marking_it() -> None:
-    action = only(plan_for(snap(), row(problems=[stored(STALL)], date_contacted="2026-10-05")))
-    assert isinstance(action, Update)
-    assert action.dropped == 1
-    assert action.stamped == 0
 
 
 def test_an_in_progress_row_still_refreshes_open_problems_and_takes_new_ones() -> None:

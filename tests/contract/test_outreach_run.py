@@ -260,7 +260,7 @@ def test_the_report_lists_findings_held_back(capsys: pytest.CaptureFixture[str])
 
     out = capsys.readouterr().out
     assert "already on pn_bravo" in out
-    assert "update, all resolved" in out
+    assert "update, set Resolved" in out
     assert "Left alone, problems unreadable: pn_bad" in out
 
 

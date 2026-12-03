@@ -29,14 +29,26 @@ from stewards.monitors.transforms import EMPTY
 #: A contacted row needs chasing once the last contact is strictly older than this.
 FOLLOW_UP_DAYS = 5
 
-#: Statuses a steward is still working. A closed row never alerts.
-ACTIVE_STATUSES = frozenset({"open", "in_progress"})
+OPEN_STATUS = "open"
+IN_PROGRESS_STATUS = "in_progress"
+#: Set by the daily job on an Open or In progress row once every problem on it has cleared
+#: by itself, and taken back off if one comes back. A steward reviews the row and closes it.
+RESOLVED_STATUS = "resolved"
+CLOSED_STATUS = "closed"
+#: Statuses a steward is working, which can be overdue for contact.
+WORKING_STATUSES = frozenset({OPEN_STATUS, IN_PROGRESS_STATUS})
+ACTIVE_STATUSES = WORKING_STATUSES | {RESOLVED_STATUS}
 
 _CHECKS_BY_MONITOR: dict[str, Check] = {check.monitor_id: check for check in CHECKS}
 
 
+def status_token(row: PublisherNotification) -> str:
+    return row.status.strip().lower()
+
+
 def is_active(row: PublisherNotification) -> bool:
-    return row.status.strip().lower() in ACTIVE_STATUSES
+    """Not closed: the daily job still keeps the row's problems up to date."""
+    return status_token(row) in ACTIVE_STATUSES
 
 
 def problem_alert(problem: NotificationProblem) -> str | None:
@@ -59,13 +71,21 @@ def problem_alert(problem: NotificationProblem) -> str | None:
 def resolution_alert(problem: NotificationProblem, row: PublisherNotification) -> str | None:
     """Why the steward should tell the publisher this problem is fixed, or None.
 
-    The daily job stamps `resolved_on` on a problem it sees closed on an In progress row.
-    Saving the row with a contact date on or after that day says the publisher has been told.
+    The daily job stamps `resolved_on` on a problem it sees closed. The publisher is due to
+    be told when they have heard about the problem: always on an In progress row, and on a
+    Resolved row when it carries a contact date. On an Open row nobody has spoken to them
+    yet. Saving the row with a contact date on or after `resolved_on` says they have been
+    told.
     """
     resolved_on = problem.resolved_on
     if resolved_on is None:
         return None
-    if row.date_contacted is not None and row.date_contacted >= resolved_on:
+    contacted = row.date_contacted
+    status = status_token(row)
+    heard = status == IN_PROGRESS_STATUS or (
+        status == RESOLVED_STATUS and contacted is not None
+    )
+    if not heard or (contacted is not None and contacted >= resolved_on):
         return None
     return (
         f"{monitor_name(problem.monitor_id)} resolved on {resolved_on.isoformat()}: "
@@ -86,11 +106,11 @@ def _alerts(row: PublisherNotification, today: date) -> list[tuple[str, str]]:
     if not is_active(row):
         return []
     alerts: list[tuple[str, str]] = []
-    if row.date_contacted is None:
-        alerts.append((NEVER_CONTACTED, "Never contacted"))
-    else:
-        days_since = (today - row.date_contacted).days
-        if days_since > FOLLOW_UP_DAYS:
+    # A Resolved row is waiting to be closed, not to be contacted.
+    if status_token(row) in WORKING_STATUSES:
+        if row.date_contacted is None:
+            alerts.append((NEVER_CONTACTED, "Never contacted"))
+        elif (days_since := (today - row.date_contacted).days) > FOLLOW_UP_DAYS:
             alerts.append((FOLLOW_UP, f"No follow-up for {days_since} days"))
     for problem in row.problems:
         if (reason := problem_alert(problem)) is not None:
@@ -263,7 +283,7 @@ def apply_filters(
     needle = search.strip().lower()
     kept = []
     for row in rows:
-        if not show_closed and row.status.strip().lower() == "closed":
+        if not show_closed and status_token(row) == CLOSED_STATUS:
             continue
         if status and row.status != status:
             continue
@@ -356,11 +376,10 @@ def _count(value: int | None) -> str:
 
 def summary_stats(summary: PublisherNotificationSummary) -> tuple[tuple[str, str, Tone], ...]:
     """The KPI tiles: label, figure, colour. A figure the API did not send reads as em dash."""
-    alerts = summary.alerts
     return (
-        ("need attention", _count(alerts), Tone.RED if alerts else Tone.GREEN),
         ("open", _count(summary.open), Tone.GREY),
         ("in progress", _count(summary.in_progress), Tone.AMBER),
+        ("resolved", _count(summary.resolved), Tone.GREEN),
         ("never contacted", _count(summary.never_contacted), Tone.GREY),
         ("closed", _count(summary.closed), Tone.GREEN),
     )
@@ -397,7 +416,7 @@ def problem_frame(row: PublisherNotification) -> pd.DataFrame:
 # --- editing ------------------------------------------------------------------------------
 
 #: The statuses a steward can choose, in the order the dropdown shows them.
-STATUSES: tuple[str, ...] = ("open", "in_progress", "closed")
+STATUSES: tuple[str, ...] = (OPEN_STATUS, IN_PROGRESS_STATUS, RESOLVED_STATUS, CLOSED_STATUS)
 
 NOTES_MAX = 2000
 
@@ -458,8 +477,8 @@ def apply_edits(
 # --- sidebar ------------------------------------------------------------------------------
 
 
-def alerts_badge(summary: PublisherNotificationSummary) -> NavBadge | None:
-    """The sidebar pill: rows needing attention today. None when there are none to show."""
-    if summary.alerts is None or summary.alerts <= 0:
+def open_badge(summary: PublisherNotificationSummary) -> NavBadge | None:
+    """The sidebar pill: rows with status Open. None when there are none to show."""
+    if summary.open is None or summary.open <= 0:
         return None
-    return NavBadge(f"{summary.alerts:,}", Tone.RED)
+    return NavBadge(f"{summary.open:,}", Tone.RED)
