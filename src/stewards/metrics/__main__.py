@@ -59,6 +59,25 @@ from stewards.metrics.evaluate import evaluate, previous_period
 
 ACTIVITY_MONITOR_ID = "activity_coverage"
 
+#: The oldest snapshot a run will store, in days before the run. The batch lands daily
+#: around 07:00 UTC and the API caches, so a day or two behind is normal; older than this
+#: means the batch has stopped, and the figures would be stored as the month's for good.
+MAX_SNAPSHOT_AGE_DAYS = 2
+
+
+def stale_since(
+    rows: Sequence[MetricMeasurement], today: date, max_age_days: int = MAX_SNAPSHOT_AGE_DAYS
+) -> date | None:
+    """The oldest snapshot date among `rows` when it is too old to store, else `None`.
+
+    Rows with no snapshot date are not judged: there is nothing to judge them by.
+    """
+    dates = [row.snapshot_date for row in rows if row.snapshot_date is not None]
+    if not dates:
+        return None
+    oldest = min(dates)
+    return oldest if (today - oldest).days > max_age_days else None
+
 
 class PeriodRefused(RuntimeError):
     """The month asked for is not one that can be captured."""
@@ -137,15 +156,34 @@ def collect(
 
     `analytics` is the public surface's client, which only the facility count needs. Pass
     `None` when its token is not configured and that one read is recorded as a failure.
+
+    A read whose snapshot is older than `MAX_SNAPSHOT_AGE_DAYS` counts as failed too: its
+    rows are not stored, so a later run can capture fresh ones. A stored row cannot be
+    corrected, so stale figures would otherwise stand as the month's for good. The public
+    summary is not judged, as it updates on its own slower schedule.
     """
     rows: list[MetricMeasurement] = []
     failures: list[str] = []
 
-    def read(name: str, build: Callable[[], tuple[MetricMeasurement, ...]]) -> None:
+    def read(
+        name: str,
+        build: Callable[[], tuple[MetricMeasurement, ...]],
+        *,
+        check_freshness: bool = True,
+    ) -> None:
         try:
-            rows.extend(build())
+            found = build()
         except ApiError as exc:
             failures.append(f"{name}: {exc}")
+            return
+        stale = stale_since(found, today) if check_freshness else None
+        if stale is not None:
+            failures.append(
+                f"{name}: stale, snapshot from {stale.isoformat()} "
+                f"(more than {MAX_SNAPSHOT_AGE_DAYS} days old), not stored"
+            )
+            return
+        rows.extend(found)
 
     def quality_measurements() -> tuple[MetricMeasurement, ...]:
         # One read serves both: the compliance verdicts are judged from the same quality
@@ -180,6 +218,7 @@ def collect(
             lambda: measurements.analytics_measurements(
                 period, _fetch_analytics_summary(public)
             ),
+            check_freshness=False,
         )
     read(
         "ecosystem growth",
