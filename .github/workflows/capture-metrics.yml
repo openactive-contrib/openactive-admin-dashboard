@@ -9,9 +9,12 @@ name: Capture monthly metrics
 # writes nothing and exits cleanly: the later days cost nothing and are there as retries.
 on:
   schedule:
-    # 08:00 UTC on the 1st to the 5th, for the month just ended. UTC rather than UK time
-    # on purpose: the constraint is the admin API's output cache, which holds yesterday's
-    # figures until 07:00 UTC, and an hour's margin should not move with the clocks.
+    # Queued for 08:00 UTC on the 1st to the 5th, for the month just ended. UTC rather than
+    # UK time on purpose: the constraint is the admin API's output cache, which holds
+    # yesterday's figures until 07:00 UTC, and an hour's margin should not move with the
+    # clocks. GitHub often starts it hours later; that is harmless, as only an early start
+    # matters. A source whose snapshot is over 2 days old is not stored (the freshness
+    # guard), so a stopped batch is retried on the next day rather than captured.
     - cron: "0 8 1-5 * *"
   workflow_dispatch:
     inputs:

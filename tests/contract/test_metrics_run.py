@@ -27,8 +27,27 @@ NOVEMBER = date(2026, 11, 1)
 SNAPSHOTS = f"{BASE}/admin/metric-snapshots"
 
 
-def mock_api(router: respx.MockRouter, *, missing: str | None = None) -> None:
-    """The five reads, plus an empty store. `missing` makes one read answer 404."""
+#: The admin samples are dated whenever they were recorded. The run judges freshness, so
+#: `mock_api` dates them the day before the run unless a test says otherwise.
+FRESH = "2026-11-30"
+
+
+def _dated(body: dict[str, object], snapshot: str) -> dict[str, object]:
+    meta = body.get("meta")
+    if isinstance(meta, dict) and "snapshot_date" in meta:
+        return {**body, "meta": {**meta, "snapshot_date": snapshot}}
+    return body
+
+
+def mock_api(
+    router: respx.MockRouter,
+    *,
+    missing: str | None = None,
+    snapshot: str = FRESH,
+    stale: str | None = None,
+) -> None:
+    """The reads, plus an empty store. `missing` makes one read answer 404; `stale` names
+    one read whose snapshot is a month old."""
     reads = {
         "quality": (f"{BASE}/admin/feed-quality", "feed_quality_quality"),
         "activity": (f"{BASE}/admin/activity-coverage/summary", "activity_coverage_summary"),
@@ -43,7 +62,8 @@ def mock_api(router: respx.MockRouter, *, missing: str | None = None) -> None:
         if name == missing:
             route.respond(404)
         else:
-            route.respond(json=load_sample(fixture))
+            date_of = "2026-10-31" if name == stale else snapshot
+            route.respond(json=_dated(load_sample(fixture), date_of))
     router.get(SNAPSHOTS).respond(
         json={"data": [], "meta": load_sample("metric_snapshots")["meta"] | {"total": 0}}
     )
@@ -233,7 +253,7 @@ def test_a_finished_month_stores_its_crawl_figure() -> None:
             "field": "datasets_crawled",
             "value": 174.0,
             "denominator": 31.0,
-            "snapshot_date": "2026-11-13",
+            "snapshot_date": FRESH,
         }
     ]
 
@@ -388,6 +408,68 @@ def test_a_rejected_post_is_reported_without_the_webhook(
 
 def test_the_kpi_page_link() -> None:
     assert runner.kpi_page_url("https://dash.test/") == "https://dash.test/kpis"
+
+
+# --- the freshness guard --------------------------------------------------------------
+
+
+def snap(day: str) -> MetricMeasurement:
+    return MetricMeasurement(
+        period=NOVEMBER, source="summary", field="feeds", snapshot_date=date.fromisoformat(day)
+    )
+
+
+@pytest.mark.parametrize(
+    ("day", "stale"),
+    [("2026-12-01", False), ("2026-11-29", False), ("2026-11-28", True)],
+)
+def test_a_snapshot_more_than_two_days_old_is_stale(day: str, stale: bool) -> None:
+    found = runner.stale_since([snap(day)], date(2026, 12, 1))
+    assert (found is not None) is stale
+
+
+def test_the_oldest_snapshot_decides_and_undated_rows_are_not_judged() -> None:
+    today = date(2026, 12, 1)
+    undated = MetricMeasurement(period=NOVEMBER, source="summary", field="feeds")
+    assert runner.stale_since([undated], today) is None
+    assert runner.stale_since([snap("2026-12-01"), snap("2026-11-01")], today) == date(
+        2026, 11, 1
+    )
+
+
+@respx.mock
+def test_a_stale_read_is_not_stored_and_fails_the_run(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    mock_api(respx.mock, stale="summary")
+    write = respx.post(SNAPSHOTS).respond(201, json=load_sample("metric_snapshots"))
+
+    assert runner.run(ENV, now=DECEMBER) == 1
+
+    sources = {row["source"] for row in captured(write)}
+    assert "summary" not in sources
+    assert {"feed_quality", "data_quality", "github"} <= sources
+    assert "fleet summary: stale, snapshot from 2026-10-31" in capsys.readouterr().out
+
+
+@respx.mock
+def test_a_stale_read_stops_the_slack_summary() -> None:
+    mock_api(respx.mock, stale="data_quality")
+    respx.post(SNAPSHOTS).respond(201, json=load_sample("metric_snapshots"))
+    post = respx.post(WEBHOOK).respond(200)
+
+    assert runner.run({**ENV, "SLACK_WEBHOOK_URL": WEBHOOK}, now=DECEMBER) == 1
+    assert not post.called
+
+
+@respx.mock
+def test_the_public_summary_is_not_judged_for_freshness() -> None:
+    """It updates on its own slower schedule, so an old date there is normal."""
+    mock_api(respx.mock, stale="analytics")
+    write = respx.post(SNAPSHOTS).respond(201, json=load_sample("metric_snapshots"))
+
+    assert runner.run(ENV, now=DECEMBER) == 0
+    assert "analytics_summary" in {row["source"] for row in captured(write)}
 
 
 # --- the command line -----------------------------------------------------------------
