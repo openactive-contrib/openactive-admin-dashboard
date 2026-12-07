@@ -112,9 +112,11 @@ month would be refused on day 2, and a month captured in part on day 1 could nev
 completed. Sending only what is missing means day 2 fills the gap, and a month already
 complete writes nothing and exits cleanly.
 
-It runs at **08:00 UTC**, not UK time: every admin response is output-cached until 07:00 UTC,
-so an earlier run would record the previous day's figures. The hour of margin should not move
-with the clocks.
+It is queued for **08:00 UTC**, not UK time: every admin response is output-cached until
+07:00 UTC, so an earlier run would record the previous day's figures. The hour of margin
+should not move with the clocks. GitHub starts scheduled runs late, often by several hours
+and sometimes not at all, which is why there are five days of retries; a late start does no
+harm, as the cache only matters before 07:00.
 
 ## When it fails
 
@@ -125,6 +127,17 @@ The run fails but still captures what it can when a read fails. The next day's r
 gap. It also fails when the period is not the first of a month, or is a month that has not
 ended — a mistyped period would be permanent, because there is **no update or delete route**.
 A period captured wrongly has to be corrected in BigQuery.
+
+**A stale read counts as a failed read.** If a source's snapshot date is more than **2 days**
+before the run, the overnight batch has stopped and the endpoint is still serving old
+figures. Storing them would record them as the month's for good, so that source's rows are
+left out, the summary lists it as "stale, snapshot from …", and the run fails. The next day
+tries again; once the batch recovers, the gap is filled. The limit is
+`MAX_SNAPSHOT_AGE_DAYS` in `src/stewards/metrics/__main__.py`. The public `/summary` (CM9)
+is not judged, as it updates on its own slower schedule.
+
+If the batch is still down on the 5th, the month stays incomplete. Once it is fixed, run the
+workflow by hand with the period set to that month.
 
 A refusal naming every measurement sent is not a failure: it is what a second run looks like
 once the month has landed.
