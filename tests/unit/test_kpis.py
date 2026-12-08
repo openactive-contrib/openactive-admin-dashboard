@@ -158,7 +158,7 @@ def test_only_the_other_count_names_itself():
     own = kpi("KPI1", PUBLIC)
     assert kpis.scope_note(own, kpis.OWN_VIEW) is None
     assert kpis.scope_note(own, None) is None
-    expected = "Public dashboard · one per session or facility use"
+    expected = "One per session or facility use"
     assert kpis.scope_note(own, kpis.OTHER_VIEW) == expected
     assert kpis.scope_note(kpi("KPI6"), kpis.OTHER_VIEW) is None
 

@@ -69,7 +69,7 @@ def tile_value(result: Result) -> str:
 #: What the control on a card with a comparison offers. Short, because it sits in a
 #: card about a quarter of the window wide.
 OWN_VIEW = "All items"
-OTHER_VIEW = "Public"
+OTHER_VIEW = "Public dashboard"
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +93,7 @@ class Comparison:
 #: Both are right, so the card lets the steward pick which one it shows.
 COMPARISONS: dict[str, Comparison] = {
     "KPI1": Comparison(
-        own_scope="All feeds · every bookable time slot",
+        own_scope="Every bookable time slot",
         other=Measure(
             "Public",
             "Opportunities",
@@ -103,7 +103,7 @@ COMPARISONS: dict[str, Comparison] = {
             (Source(m.ANALYTICS_SUMMARY, "number_of_opportunities"),),
             note="The public dashboard's Opportunities figure.",
         ),
-        other_scope="Public dashboard · one per session or facility use",
+        other_scope="One per session or facility use",
         explain=(
             "Our figure counts every future item in every feed, so a facility's "
             "bookable time slots count one each. The public dashboard counts one per "

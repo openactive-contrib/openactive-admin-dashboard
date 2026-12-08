@@ -43,10 +43,11 @@ def _history_dialog(ref: str) -> None:
 
 
 def _tile(rows: Sequence[MetricSnapshotRow], result: Result) -> None:
-    """Every card has the same rows in the same order, so each row lines up across
-    cards. A card that can be counted another way carries a small control where its
-    status pill would go — so it suits a measure with no target — and gains one line
-    naming the other count while that one is showing."""
+    """The rows a card draws are the same on every card, and the history button is
+    pinned to the bottom so it lines up across the row whatever sits above it. A card
+    that can be counted another way carries a small control where its status pill would
+    go — so it suits a measure with no target — and gains one line naming the other
+    count while that one is showing."""
     views = kpis.view_options(result)
     view_key = f"view_{KEY}_{result.measure.ref}"
     choice = st.session_state.get(view_key)
@@ -54,7 +55,7 @@ def _tile(rows: Sequence[MetricSnapshotRow], result: Result) -> None:
     note = kpis.scope_note(result, choice)
     measure = shown.measure
     with st.container(border=True, height="stretch"):
-        ref, pill = st.columns(2, vertical_alignment="center")
+        ref, pill = st.columns([1, 2], vertical_alignment="center")
         with ref:
             st.badge(measure.ref, color="gray")
         badge = kpis.status_badge(shown)
@@ -66,7 +67,13 @@ def _tile(rows: Sequence[MetricSnapshotRow], result: Result) -> None:
             with (
                 pill,
                 st.container(horizontal_alignment="right"),
-                st.popover("Count", icon=":material/swap_horiz:", type="tertiary"),
+                st.popover(
+                    "Count",
+                    icon=":material/swap_horiz:",
+                    type="tertiary",
+                    wrap=False,
+                    width=88,
+                ),
             ):
                 st.radio(
                     "Count",
@@ -82,13 +89,14 @@ def _tile(rows: Sequence[MetricSnapshotRow], result: Result) -> None:
         st.progress(kpis.bar_fill(shown))
         st.caption(kpis.target_text(shown))
         st.caption(kpis.footer_text(shown))
-        if st.button(
-            "View history",
-            key=f"history_{KEY}_{result.measure.ref}",
-            icon=":material/show_chart:",
-            width="stretch",
-        ):
-            _history_dialog(measure.ref)
+        with st.container(height="stretch", vertical_alignment="bottom"):
+            if st.button(
+                "View history",
+                key=f"history_{KEY}_{result.measure.ref}",
+                icon=":material/show_chart:",
+                width="stretch",
+            ):
+                _history_dialog(measure.ref)
 
 
 def _tiles(rows: Sequence[MetricSnapshotRow], results: Sequence[Result]) -> None:
