@@ -154,10 +154,19 @@ def test_only_a_measure_with_a_comparison_offers_views():
     assert kpis.view_options(kpi("KPI6")) == ()
 
 
-def test_each_view_names_what_it_counts():
+def test_only_the_other_count_names_itself():
     own = kpi("KPI1", PUBLIC)
-    assert kpis.scope_note(own, kpis.OWN_VIEW) != kpis.scope_note(own, kpis.OTHER_VIEW)
-    assert kpis.scope_note(kpi("KPI6"), kpis.OWN_VIEW) is None
+    assert kpis.scope_note(own, kpis.OWN_VIEW) is None
+    assert kpis.scope_note(own, None) is None
+    expected = "Public dashboard · one per session or facility use"
+    assert kpis.scope_note(own, kpis.OTHER_VIEW) == expected
+    assert kpis.scope_note(kpi("KPI6"), kpis.OTHER_VIEW) is None
+
+
+def test_the_control_explains_each_option():
+    own = kpi("KPI1", PUBLIC)
+    assert len(kpis.view_captions(own)) == len(kpis.view_options(own))
+    assert kpis.view_captions(kpi("KPI6")) == ()
 
 
 def test_the_public_view_shows_a_dash_when_the_figure_is_missing():

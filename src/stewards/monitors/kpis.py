@@ -133,11 +133,21 @@ def viewed(rows: Sequence[MetricSnapshotRow], result: Result, choice: str | None
 
 
 def scope_note(result: Result, choice: str | None) -> str | None:
-    """The line under the figure saying what it counts. None when there is nothing to say."""
+    """The line naming the other way of counting, while that is the one on show.
+
+    None on a measure's own figure: the card's own title already names that one, and a
+    line there would make the card taller than its neighbours for nothing.
+    """
     spec = COMPARISONS.get(result.measure.ref)
-    if spec is None:
+    if spec is None or choice != OTHER_VIEW:
         return None
-    return spec.other_scope if choice == OTHER_VIEW else spec.own_scope
+    return spec.other_scope
+
+
+def view_captions(result: Result) -> tuple[str, ...]:
+    """A line under each choice in the control, in the same order as `view_options`."""
+    spec = COMPARISONS.get(result.measure.ref)
+    return () if spec is None else (spec.own_scope, spec.other_scope)
 
 
 def comparison_help(result: Result) -> str | None:
