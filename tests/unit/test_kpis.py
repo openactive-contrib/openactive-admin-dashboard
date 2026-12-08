@@ -133,13 +133,43 @@ PUBLIC = (
 )
 
 
-def test_kpi1_shows_the_public_figure_beside_its_own():
-    lines = kpis.comparison_lines(PUBLIC, kpi("KPI1", PUBLIC))
-    assert lines is not None
-    scope, public = lines
-    assert scope == "all feeds, every bookable time slot counted"
-    assert public.startswith("678,261 ")
-    assert "public dashboard" in public
+def test_the_public_view_swaps_the_figure():
+    own = kpi("KPI1", PUBLIC)
+    assert kpis.tile_value(own) == "7,068,622"
+    other = kpis.viewed(PUBLIC, own, kpis.OTHER_VIEW)
+    assert kpis.tile_value(other) == "678,261"
+    assert other.measure.ref == "Public"
+    assert other.measure.target is None
+
+
+def test_an_untouched_control_leaves_the_measure_alone():
+    own = kpi("KPI1", PUBLIC)
+    assert kpis.viewed(PUBLIC, own, None) is own
+    assert kpis.viewed(PUBLIC, own, kpis.OWN_VIEW) is own
+    assert kpis.viewed(PUBLIC, kpi("KPI6"), kpis.OTHER_VIEW) is not None
+
+
+def test_only_a_measure_with_a_comparison_offers_views():
+    assert kpis.view_options(kpi("KPI1", PUBLIC)) == (kpis.OWN_VIEW, kpis.OTHER_VIEW)
+    assert kpis.view_options(kpi("KPI6")) == ()
+
+
+def test_each_view_names_what_it_counts():
+    own = kpi("KPI1", PUBLIC)
+    assert kpis.scope_note(own, kpis.OWN_VIEW) != kpis.scope_note(own, kpis.OTHER_VIEW)
+    assert kpis.scope_note(kpi("KPI6"), kpis.OWN_VIEW) is None
+
+
+def test_the_public_view_shows_a_dash_when_the_figure_is_missing():
+    own = kpi("KPI1", PUBLIC)
+    assert kpis.tile_value(kpis.viewed((), own, kpis.OTHER_VIEW)) == kpis.NO_FIGURE
+    nulled = (PUBLIC[0], row(NOV, "analytics_summary", "number_of_opportunities", None))
+    assert kpis.viewed(nulled, kpi("KPI1", nulled), kpis.OTHER_VIEW).value is None
+
+
+def test_the_history_popup_can_find_the_stand_in():
+    assert kpis.measure_for("Public").ref == "Public"
+    assert kpis.measure_for("KPI1").ref == "KPI1"
 
 
 def test_the_tooltip_explains_both_figures():
@@ -147,16 +177,3 @@ def test_the_tooltip_explains_both_figures():
     assert explain is not None
     assert "time slots" in explain
     assert kpis.comparison_help(kpi("KPI6")) is None
-
-
-def test_a_measure_with_no_comparison_has_no_second_line():
-    assert kpis.comparison_lines(ROWS, kpi("KPI6")) is None
-
-
-def test_no_rows_at_all_means_no_second_line():
-    assert kpis.comparison_lines((), kpi("KPI1", PUBLIC)) is None
-
-
-def test_a_null_public_figure_is_not_drawn_as_zero():
-    rows = (PUBLIC[0], row(NOV, "analytics_summary", "number_of_opportunities", None))
-    assert kpis.comparison_lines(rows, kpi("KPI1", rows)) is None
