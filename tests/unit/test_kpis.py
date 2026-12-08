@@ -125,3 +125,38 @@ def test_markdown_is_the_report_for_that_month():
 def test_months_with_only_untracked_figures_are_left_out():
     crawl_only = row(date(2026, 9, 1), "ecosystem_growth", "datasets_crawled", 1200)
     assert kpis.periods((*ROWS, crawl_only)) == (NOV, OCT)
+
+
+PUBLIC = (
+    row(NOV, "feed_quality", "total_future_opportunity_items", 7068622),
+    row(NOV, "analytics_summary", "number_of_opportunities", 678261),
+)
+
+
+def test_kpi1_shows_the_public_figure_beside_its_own():
+    lines = kpis.comparison_lines(PUBLIC, kpi("KPI1", PUBLIC))
+    assert lines is not None
+    scope, public = lines
+    assert scope == "all feeds, every bookable time slot counted"
+    assert public.startswith("678,261 ")
+    assert "public dashboard" in public
+
+
+def test_the_tooltip_explains_both_figures():
+    explain = kpis.comparison_help(kpi("KPI1", PUBLIC))
+    assert explain is not None
+    assert "time slots" in explain
+    assert kpis.comparison_help(kpi("KPI6")) is None
+
+
+def test_a_measure_with_no_comparison_has_no_second_line():
+    assert kpis.comparison_lines(ROWS, kpi("KPI6")) is None
+
+
+def test_no_rows_at_all_means_no_second_line():
+    assert kpis.comparison_lines((), kpi("KPI1", PUBLIC)) is None
+
+
+def test_a_null_public_figure_is_not_drawn_as_zero():
+    rows = (PUBLIC[0], row(NOV, "analytics_summary", "number_of_opportunities", None))
+    assert kpis.comparison_lines(rows, kpi("KPI1", rows)) is None

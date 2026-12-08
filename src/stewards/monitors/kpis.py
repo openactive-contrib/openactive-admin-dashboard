@@ -9,15 +9,17 @@ from __future__ import annotations
 import csv
 import io
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
 import pandas as pd
 
 from stewards.api.models import MetricSnapshotRow
+from stewards.metrics import measurements as m
 from stewards.metrics import report
-from stewards.metrics.evaluate import Result, evaluate, previous_period
-from stewards.metrics.register import MEASURES, Kind, Measure, Unit
+from stewards.metrics.evaluate import Result, evaluate, latest_rows, previous_period
+from stewards.metrics.register import MEASURES, Kind, Measure, Source, Unit
 
 BadgeColour = Literal["green", "orange", "gray"]
 
@@ -62,6 +64,61 @@ def tile_value(result: Result) -> str:
     if result.value is None:
         return NO_FIGURE
     return report.fmt_value(result.value, result.measure.unit)
+
+
+@dataclass(frozen=True, slots=True)
+class Comparison:
+    """A second figure shown under a measure's own, so two different scopes are not
+    read as one number. Display only: no target, no baseline, no history."""
+
+    scope: str
+    label: str
+    field: Source
+    explain: str
+
+
+#: KPI1 counts every future item in every feed, so a facility's bookable time slots
+#: count one each. The public dashboard's "Opportunities" counts one per session,
+#: class, event or facility use instead, which is why it is about a tenth of ours.
+#: Both are right. Showing them together stops the question coming back. Nothing here
+#: is a tracked measure — see `metrics.register`.
+COMPARISONS: dict[str, Comparison] = {
+    "KPI1": Comparison(
+        scope="all feeds, every bookable time slot counted",
+        label="on the public dashboard — one per session or facility use",
+        field=Source(m.ANALYTICS_SUMMARY, "number_of_opportunities"),
+        explain=(
+            "Our figure counts every future item in every feed, so a facility's "
+            "bookable time slots count one each. The public dashboard counts one per "
+            "session, class, event or facility use instead — not the spots or time "
+            "slots available — which is why it is about a tenth of ours. Neither is "
+            "wrong; they answer different questions."
+        ),
+    ),
+}
+
+
+def comparison_lines(
+    rows: Sequence[MetricSnapshotRow], result: Result
+) -> tuple[str, str] | None:
+    """What a measure's own figure counts, and the public figure beside it.
+
+    None when the measure has no comparison, or the month has no public figure: a
+    figure nobody captured is left out rather than drawn as zero.
+    """
+    spec = COMPARISONS.get(result.measure.ref)
+    if spec is None:
+        return None
+    row = latest_rows(rows).get((result.period, spec.field.source, spec.field.field))
+    if row is None or row.value is None:
+        return None
+    return spec.scope, f"{report.fmt_value(row.value, Unit.COUNT)} {spec.label}"
+
+
+def comparison_help(result: Result) -> str | None:
+    """The tooltip on the card's figure, where the full explanation fits."""
+    spec = COMPARISONS.get(result.measure.ref)
+    return spec.explain if spec is not None else None
 
 
 def status_badge(result: Result) -> tuple[str, BadgeColour] | None:
