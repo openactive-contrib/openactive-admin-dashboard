@@ -10,6 +10,7 @@ from stewards.monitors.email_draft import (
     STEWARD_PLACEHOLDER,
     draft_email,
     draft_publisher_email,
+    response_form_link,
     subject_line,
 )
 from stewards.monitors.registry import get_monitor
@@ -688,3 +689,38 @@ def test_draft_key_changes_with_the_row_and_with_a_save() -> None:
     assert draft_key(first) != draft_key(saved)
     assert draft_key(first) != draft_key(other)
     assert draft_key(first) == draft_key(notification(STALL_PROBLEM))
+
+
+FORM = "https://forms.test/create?ref={reference}"
+
+
+def test_open_problems_get_the_reply_form_link_above_the_sign_off() -> None:
+    draft = draft_publisher_email(
+        notification(STALL_PROBLEM, INGESTION_PROBLEM), NOTIFICATION_SNAPSHOT, form_url=FORM
+    )
+    lines = draft.split("\n")
+    link = lines.index("https://forms.test/create?ref=pn_dummy-leisure")
+    assert lines[link + 2] == "Thank you,"
+
+
+def test_a_single_problem_letter_gets_the_link_too() -> None:
+    draft = draft_publisher_email(
+        notification(STALL_PROBLEM), NOTIFICATION_SNAPSHOT, form_url=FORM
+    )
+    assert "ref=pn_dummy-leisure" in draft
+
+
+def test_the_all_clear_has_no_form_link() -> None:
+    draft = draft_publisher_email(
+        notification(RESOLVED_STALL), NOTIFICATION_SNAPSHOT, form_url=FORM
+    )
+    assert "forms.test" not in draft
+
+
+def test_the_reference_is_url_encoded() -> None:
+    assert response_form_link(FORM, "pn_a b&c") == "https://forms.test/create?ref=pn_a%20b%26c"
+
+
+def test_no_template_means_no_link() -> None:
+    assert response_form_link("", "pn_x") == ""
+    assert response_form_link("https://forms.test/create", "pn_x") == ""
