@@ -16,6 +16,7 @@ from stewards.components.incident_table import render_table
 from stewards.components.loading import loading
 from stewards.components.row_dialog import render_row_dialog
 from stewards.components.surface import DANGER_PREFIX, card
+from stewards.config import get_settings
 from stewards.monitors import publisher_notifications as pn
 from stewards.monitors.email_draft import draft_publisher_email
 from stewards.monitors.thresholds import status_label
@@ -183,7 +184,8 @@ def _render_detail(row: PublisherNotification, today: date) -> None:
         else:
             st.dataframe(problems, hide_index=True, width="stretch")
         render_edit_fields(row, today)
-        render_editable_draft(draft_publisher_email(row, today), key=draft_key(row))
+        draft = draft_publisher_email(row, today, form_url=get_settings().response_form_url)
+        render_editable_draft(draft, key=draft_key(row))
 
 
 def _prefix(row: PublisherNotification) -> str:

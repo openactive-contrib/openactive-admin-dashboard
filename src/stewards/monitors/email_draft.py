@@ -7,6 +7,7 @@ The app never sends: this string exists only to be copied out of the row pop-up.
 from __future__ import annotations
 
 from datetime import date, timedelta
+from urllib.parse import quote
 
 from stewards.api.models import (
     DatasetStallDetail,
@@ -319,7 +320,7 @@ def _resolved_sections(
     return lines
 
 
-def draft_publisher_email(
+def _publisher_letter(
     row: PublisherNotification,
     snapshot_date: date,
     *,
@@ -418,3 +419,43 @@ def draft_publisher_email(
             sender_name,
         ]
     )
+
+
+_SIGN_OFFS = ("Thank you,", "Kind regards,")
+
+
+def response_form_link(template: str, reference: str) -> str:
+    """The reply form link for one notification row; empty if there's no template."""
+    if not template or "{reference}" not in template:
+        return ""
+    return template.replace("{reference}", quote(reference, safe=""))
+
+
+def _with_form_link(draft: str, link: str) -> str:
+    """Put the reply form paragraph just above the sign-off."""
+    if not draft or not link:
+        return draft
+    lines = draft.split("\n")
+    ends = [i for i, line in enumerate(lines) if line in _SIGN_OFFS]
+    at = ends[-1] if ends else len(lines)
+    paragraph = [
+        "Please use this short form to let us know you've received this,"
+        "and what you're doing about it:",
+        link,
+        "",
+    ]
+    return "\n".join(lines[:at] + paragraph + lines[at:])
+
+
+def draft_publisher_email(
+    row: PublisherNotification,
+    snapshot_date: date,
+    *,
+    sender_name: str = "The ODI data stewards team",
+    form_url: str = "",
+) -> str:
+    """The publisher email for a row, with the reply form link when something is still open."""
+    draft = _publisher_letter(row, snapshot_date, sender_name=sender_name)
+    if not _known_problems(row, resolved=False):
+        return draft
+    return _with_form_link(draft, response_form_link(form_url, row.id))
