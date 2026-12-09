@@ -9,15 +9,17 @@ from __future__ import annotations
 import csv
 import io
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
 import pandas as pd
 
 from stewards.api.models import MetricSnapshotRow
+from stewards.metrics import measurements as m
 from stewards.metrics import report
 from stewards.metrics.evaluate import Result, evaluate, previous_period
-from stewards.metrics.register import MEASURES, Kind, Measure, Unit
+from stewards.metrics.register import MEASURES, Kind, Measure, Source, Status, Unit, get_measure
 
 BadgeColour = Literal["green", "orange", "gray"]
 
@@ -62,6 +64,104 @@ def tile_value(result: Result) -> str:
     if result.value is None:
         return NO_FIGURE
     return report.fmt_value(result.value, result.measure.unit)
+
+
+#: What the control on a card with a comparison offers. Short, because it sits in a
+#: card about a quarter of the window wide.
+OWN_VIEW = "All items"
+OTHER_VIEW = "Public dashboard"
+
+
+@dataclass(frozen=True, slots=True)
+class Comparison:
+    """The other way of counting a measure's figure.
+
+    `other` is a stand-in measure that is deliberately not in the register: it has no
+    target and no baseline, and exists so the card can draw the second figure with the
+    same functions it draws the first one with.
+    """
+
+    own_scope: str
+    other: Measure
+    other_scope: str
+    explain: str
+
+
+#: KPI1 counts every future item in every feed, so a facility's bookable time slots
+#: count one each. The public dashboard's "Opportunities" counts one per session,
+#: class, event or facility use instead, which is why it is about a tenth of ours.
+#: Both are right, so the card lets the steward pick which one it shows.
+COMPARISONS: dict[str, Comparison] = {
+    "KPI1": Comparison(
+        own_scope="Every bookable time slot",
+        other=Measure(
+            "Public",
+            "Opportunities",
+            Kind.KPI,
+            Unit.COUNT,
+            Status.TRACKED,
+            (Source(m.ANALYTICS_SUMMARY, "number_of_opportunities"),),
+            note="The public dashboard's Opportunities figure.",
+        ),
+        other_scope="One per session or facility use",
+        explain=(
+            "Our figure counts every future item in every feed, so a facility's "
+            "bookable time slots count one each. The public dashboard counts one per "
+            "session, class, event or facility use instead — not the spots or time "
+            "slots available — which is why it is about a tenth of ours. Neither is "
+            "wrong; they answer different questions."
+        ),
+    ),
+}
+
+
+def view_options(result: Result) -> tuple[str, ...]:
+    """The two choices on a card that can be counted another way; none on any other."""
+    return (OWN_VIEW, OTHER_VIEW) if result.measure.ref in COMPARISONS else ()
+
+
+def viewed(rows: Sequence[MetricSnapshotRow], result: Result, choice: str | None) -> Result:
+    """The result the card should draw: its own figure, or the other way of counting it.
+
+    Anything but the second choice gives the measure back untouched, so a card with no
+    comparison and a control nobody has touched both come out right.
+    """
+    spec = COMPARISONS.get(result.measure.ref)
+    if spec is None or choice != OTHER_VIEW:
+        return result
+    return evaluate(rows, result.period, [spec.other])[0]
+
+
+def scope_note(result: Result, choice: str | None) -> str | None:
+    """The line naming the other way of counting, while that is the one on show.
+
+    None on a measure's own figure: the card's own title already names that one, and a
+    line there would make the card taller than its neighbours for nothing.
+    """
+    spec = COMPARISONS.get(result.measure.ref)
+    if spec is None or choice != OTHER_VIEW:
+        return None
+    return spec.other_scope
+
+
+def view_captions(result: Result) -> tuple[str, ...]:
+    """A line under each choice in the control, in the same order as `view_options`."""
+    spec = COMPARISONS.get(result.measure.ref)
+    return () if spec is None else (spec.own_scope, spec.other_scope)
+
+
+def comparison_help(result: Result) -> str | None:
+    """The tooltip on the card's figure. The same on both views: it explains the pair."""
+    spec = COMPARISONS.get(result.measure.ref)
+    return spec.explain if spec is not None else None
+
+
+def measure_for(ref: str) -> Measure:
+    """The register's measure, or the stand-in a comparison draws instead."""
+    for spec in COMPARISONS.values():
+        if spec.other.ref == ref:
+            return spec.other
+    return get_measure(ref)
 
 
 def status_badge(result: Result) -> tuple[str, BadgeColour] | None:

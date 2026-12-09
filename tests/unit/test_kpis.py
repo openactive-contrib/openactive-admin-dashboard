@@ -125,3 +125,64 @@ def test_markdown_is_the_report_for_that_month():
 def test_months_with_only_untracked_figures_are_left_out():
     crawl_only = row(date(2026, 9, 1), "ecosystem_growth", "datasets_crawled", 1200)
     assert kpis.periods((*ROWS, crawl_only)) == (NOV, OCT)
+
+
+PUBLIC = (
+    row(NOV, "feed_quality", "total_future_opportunity_items", 7068622),
+    row(NOV, "analytics_summary", "number_of_opportunities", 678261),
+)
+
+
+def test_the_public_view_swaps_the_figure():
+    own = kpi("KPI1", PUBLIC)
+    assert kpis.tile_value(own) == "7,068,622"
+    other = kpis.viewed(PUBLIC, own, kpis.OTHER_VIEW)
+    assert kpis.tile_value(other) == "678,261"
+    assert other.measure.ref == "Public"
+    assert other.measure.target is None
+
+
+def test_an_untouched_control_leaves_the_measure_alone():
+    own = kpi("KPI1", PUBLIC)
+    assert kpis.viewed(PUBLIC, own, None) is own
+    assert kpis.viewed(PUBLIC, own, kpis.OWN_VIEW) is own
+    assert kpis.viewed(PUBLIC, kpi("KPI6"), kpis.OTHER_VIEW) is not None
+
+
+def test_only_a_measure_with_a_comparison_offers_views():
+    assert kpis.view_options(kpi("KPI1", PUBLIC)) == (kpis.OWN_VIEW, kpis.OTHER_VIEW)
+    assert kpis.view_options(kpi("KPI6")) == ()
+
+
+def test_only_the_other_count_names_itself():
+    own = kpi("KPI1", PUBLIC)
+    assert kpis.scope_note(own, kpis.OWN_VIEW) is None
+    assert kpis.scope_note(own, None) is None
+    expected = "One per session or facility use"
+    assert kpis.scope_note(own, kpis.OTHER_VIEW) == expected
+    assert kpis.scope_note(kpi("KPI6"), kpis.OTHER_VIEW) is None
+
+
+def test_the_control_explains_each_option():
+    own = kpi("KPI1", PUBLIC)
+    assert len(kpis.view_captions(own)) == len(kpis.view_options(own))
+    assert kpis.view_captions(kpi("KPI6")) == ()
+
+
+def test_the_public_view_shows_a_dash_when_the_figure_is_missing():
+    own = kpi("KPI1", PUBLIC)
+    assert kpis.tile_value(kpis.viewed((), own, kpis.OTHER_VIEW)) == kpis.NO_FIGURE
+    nulled = (PUBLIC[0], row(NOV, "analytics_summary", "number_of_opportunities", None))
+    assert kpis.viewed(nulled, kpi("KPI1", nulled), kpis.OTHER_VIEW).value is None
+
+
+def test_the_history_popup_can_find_the_stand_in():
+    assert kpis.measure_for("Public").ref == "Public"
+    assert kpis.measure_for("KPI1").ref == "KPI1"
+
+
+def test_the_tooltip_explains_both_figures():
+    explain = kpis.comparison_help(kpi("KPI1", PUBLIC))
+    assert explain is not None
+    assert "time slots" in explain
+    assert kpis.comparison_help(kpi("KPI6")) is None

@@ -86,7 +86,9 @@ MEASURES: tuple[Measure, ...] = (
         Status.TRACKED,
         (Source(m.FEED_QUALITY, "total_future_opportunity_items"),),
         baseline="6,926,511",
-        note="Future items across assessed feeds.",
+        # The KPI page shows the public dashboard's narrower count beside this one:
+        # see `monitors.kpis.COMPARISONS`. That figure is context, not a measure.
+        note="Future items across assessed feeds, every bookable time slot included.",
     ),
     _not_tracked(
         "KPI2",

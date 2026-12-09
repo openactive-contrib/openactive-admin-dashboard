@@ -41,6 +41,19 @@ Everything reads only the store, never the live endpoints, so a past month alway
 | CM9 | `analytics_summary.number_of_facilities` | value | – |
 | CM13 | the three `past_threshold_*` counts | sum (lower is better) | – |
 
+**KPI1** counts every future item across the assessed feeds, so a facility's bookable time
+slots count one each. OpenActive's public dashboard shows an **Opportunities** figure that
+counts one per session, class, event or facility use instead — not the spots or time slots
+available — so it comes to roughly a tenth of KPI1: about 678,000 against 7.1 million for
+November 2026. Neither is wrong; they answer different questions. The KPI1 card can show
+either, through the **Count** control described below.
+
+The public figure is context, not a measure. It has no target, no baseline, and no place in
+the report or the CSV, and it is defined in `monitors/kpis.py` (`COMPARISONS`) rather than in
+the register — a stand-in measure built there so the card can draw the second figure with the
+same functions it draws the first one with. It reads
+`analytics_summary.number_of_opportunities`, which the monthly capture already stores.
+
 **KPI6** is the completeness of the required properties from the API's data quality
 summary, weighted by items. It replaced the dashboard's own "feeds missing no required
 field" share, so its history starts from November 2026.
@@ -81,12 +94,15 @@ list. Only months with at least one tracked figure are offered, so the crawl-onl
 recovered by the backfill do not appear.
 
 There are two tabs, **KPIs** and **Critical measures**, with one card per tracked measure.
-Every card has the same rows, so they line up:
+Every card has the same rows, and the history button is pinned to the foot of each card,
+so a card with a control in its header still lines up with its neighbours:
 
 | Row | Shows |
 |---|---|
-| Ref and badge | The framework ref, and **On target**, **Below target** or **No data yet**. A measure with no target has no badge |
+| Ref and badge | The framework ref, and **On target**, **Below target** or **No data yet**. A measure with no target has no badge. While a card is showing another count, the ref reads `Public` instead |
+| Count | Only on a measure that can be counted another way, in place of the badge. Picks which figure the whole card shows — the ref, the value, the change, the bar, the target, the date and the history all follow it. Only KPI1 has one |
 | Value | This month's figure, or "—" when it was not recorded |
+| Scope | One line naming the other count, shown only while that is the one on display |
 | Change | The change since last month: green when it is good news, red when not. CM13 counts down, so a fall is green |
 | Progress bar | How close the figure is to its target. Empty when there is no target or no figure |
 | Target | The target and how far there is to go, or "No target set" |
