@@ -59,6 +59,11 @@ the full reasons. Closed and Excluded rows never alert and are hidden unless you
    send email, and edits to the draft are not saved. If the row has a decline in future
    sessions, first check the decline isn't seasonal (for example winter activities); the
    dashboard shows a reminder.
+
+   If the row still has open problems, the draft ends with a link to the publisher reply
+   form. The link fills in the row's id (for example `pn_dummy-leisure`), so the reply can
+   be matched back to this row. Keep the link when you edit the draft. To use a different
+   form, set `STEWARDS_RESPONSE_FORM_URL`; it must contain `{reference}`, where the id goes.
 3. Under **Update this row**, set the status, the person responsible, the contact and the
    date contacted, add a note, and press **Save** at the bottom right of the pop-up. The
    pop-up stays open and says the row was saved.
