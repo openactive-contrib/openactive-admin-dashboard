@@ -6,7 +6,7 @@ Every test exercises the plain `_fetch_*` function, which needs no Streamlit run
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -939,6 +939,33 @@ def test_notification_with_no_problems_still_loads(client: StewardsClient) -> No
 
 
 @respx.mock
+def test_a_row_carries_the_publishers_reply(client: StewardsClient) -> None:
+    respx.get(NOTIFICATIONS).mock(
+        side_effect=[
+            httpx.Response(200, json=load_sample("publisher_notifications_page1")),
+            httpx.Response(200, json=load_sample("publisher_notifications_page2")),
+        ]
+    )
+    replied, unanswered, closed = _fetch_publisher_notifications(client=client).data
+
+    assert replied.jira_key == "OAT-9"
+    assert replied.jira_url == "https://theodi.atlassian.net/browse/OAT-9"
+    assert replied.acknowledged is True
+    assert replied.response_status == "need_help"
+    assert replied.fix_by == date(2026, 10, 20)
+    assert replied.response_organisation == "Dummy Leisure Trust"
+    assert replied.responded_at == datetime(2026, 10, 11, 9, 14, 2, tzinfo=UTC)
+    assert replied.response_answers == {
+        "Anything else we should know?": "Our developer is away until the 19th."
+    }
+    # Nobody has answered this one, and a null answers map reads as an empty one.
+    assert (unanswered.responded_at, unanswered.jira_key) == (None, None)
+    assert unanswered.response_answers == {}
+    # A reply outlives the row being closed: `responded` counts it whatever the status.
+    assert closed.response_status == "fixed"
+
+
+@respx.mock
 def test_notifications_malformed_row_is_a_contract_error(client: StewardsClient) -> None:
     respx.get(NOTIFICATIONS).mock(
         return_value=httpx.Response(200, json=load_sample("publisher_notifications_malformed"))
@@ -962,6 +989,17 @@ def test_notification_summary_returns_counts(client: StewardsClient) -> None:
     counts = _fetch_publisher_notification_summary(client=client).data
 
     assert (counts.publishers, counts.never_contacted, counts.alerts) == (3, 1, 2)
+    # Every status is counted now, so the five add up to `publishers`.
+    statuses = (
+        counts.open,
+        counts.in_progress,
+        counts.resolved,
+        counts.closed,
+        counts.excluded,
+    )
+    assert statuses == (2, 0, 0, 1, 0)
+    assert sum(count or 0 for count in statuses) == counts.publishers
+    assert (counts.responded, counts.awaiting_response, counts.need_help) == (2, 0, 1)
 
 
 @respx.mock
@@ -984,7 +1022,12 @@ def test_save_sends_the_evidence_back_untouched(client: StewardsClient) -> None:
     assert sent["problems"] == row.problems_raw
     assert sent["monitors"] == list(row.monitors)
     assert sent["status"] == "in_progress"
+    # The reply is read-only: a save sends none of its fields, so it cannot be overwritten.
+    assert not [key for key in sent if key.startswith(("jira_", "response_"))]
+    assert "acknowledged" not in sent
+    assert "fix_by" not in sent
     assert saved.status == "in_progress"
+    assert saved.response_status == "need_help"
 
 
 @respx.mock

@@ -90,6 +90,11 @@ def test_days_label() -> None:
         ("OK", Tone.GREEN, "OK"),
         ("WARNING", Tone.AMBER, "Warning"),
         ("ERROR", Tone.RED, "Error"),
+        # What a publisher said on the reply form.
+        ("fixed", Tone.GREEN, "Fixed"),
+        ("fixing", Tone.AMBER, "Fixing"),
+        ("need_help", Tone.RED, "Need help"),
+        ("not_an_issue", Tone.GREY, "Not an issue"),
     ],
 )
 def test_known_statuses(status: str, tone: Tone, label: str) -> None:

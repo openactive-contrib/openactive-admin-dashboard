@@ -46,6 +46,7 @@ from stewards.api.models import (
 )
 from stewards.monitors.publisher_notifications import (
     EXCLUDED_STATUS,
+    FIXED_STATUS,
     IN_PROGRESS_STATUS,
     OPEN_STATUS,
     RESOLVED_STATUS,
@@ -338,12 +339,28 @@ def _status_after(draft: _Draft) -> str:
     return row.status
 
 
+def _reply_note(row: PublisherNotification) -> str | None:
+    """ "Publisher said fixed on <date>", or None.
+
+    Written once. The reply columns are read-only to the job as they are to a steward, so
+    the note is the only way what the publisher claimed reaches the row's own history and
+    its exports. Skipped when the note is already there, so a run that changes nothing else
+    does not write, and skipped when the reply gives no date: "fixed" with no date is a
+    claim about nothing in particular, and inventing the day we heard it would be worse.
+    """
+    if row.response_status != FIXED_STATUS or row.fix_by is None:
+        return None
+    note = f"Publisher said fixed on {row.fix_by.isoformat()}."
+    return None if note in (row.notes or "") else note
+
+
 def _update(draft: _Draft, today: date) -> Update | None:
     _settle(draft)
     url = draft.row.dataset_url or _row_dataset_url(draft)
     status = _status_after(draft)
+    reply_note = _reply_note(draft.row)
     unchanged = draft.after == draft.before and url == draft.row.dataset_url
-    if unchanged and status == draft.row.status:
+    if unchanged and status == draft.row.status and reply_note is None:
         return None
     resolved = status == RESOLVED_STATUS and status != draft.row.status
     reopened = status_token(draft.row) == RESOLVED_STATUS and status != draft.row.status
@@ -358,6 +375,8 @@ def _update(draft: _Draft, today: date) -> Update | None:
     if resolved:
         note = f"All problems resolved as of {today.isoformat()}; review and close."
         body = body.model_copy(update={"notes": _append_note(body.notes, note)})
+    if reply_note is not None:
+        body = body.model_copy(update={"notes": _append_note(body.notes, reply_note)})
     return Update(
         draft.row,
         body,

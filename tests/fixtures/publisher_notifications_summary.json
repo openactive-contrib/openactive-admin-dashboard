@@ -5,7 +5,11 @@
         "in_progress": 0,
         "resolved": 0,
         "closed": 1,
+        "excluded": 0,
         "never_contacted": 1,
+        "responded": 2,
+        "awaiting_response": 0,
+        "need_help": 1,
         "alerts": 2
     },
     "meta": {

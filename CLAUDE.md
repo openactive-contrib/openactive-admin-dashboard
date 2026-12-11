@@ -58,7 +58,12 @@ no `/summary` entry.
 
 The publisher notification list reads and writes `/admin/publisher-notifications`: stored
 steward rows, not the daily batch, so its page names its own source and its reads are cached
-for 30 seconds rather than an hour. Each row also carries three read-only fields the API
+for 30 seconds rather than an hour. A row also carries the publisher's own reply to the
+notification email, written by a Jira webhook on the API and read-only here: nine fields that
+are not on `PublisherNotificationBody`, so a steward's save can never erase one. A reply the
+API cannot match to a row is refused and never stored, which is why the page explains that in
+words and links out to `STEWARDS_JIRA_QUEUE_URL` instead of listing it.
+`docs/publisher-response-form.md` is the full account. Each row also carries three read-only fields the API
 computes per publisher when it reads the row and never stores — `typical_opportunities` (the
 120-day median of daily future opportunities, Slots included), `opportunity_share` and
 `provider` (the catalogue host, shown through `PLATFORM_NAMES` as the Platform column and
@@ -86,7 +91,15 @@ path, with pre-checks naming the rules that take precedence on the same dataset)
 `decide.py` applies it, `reconcile.py` turns findings into row creates and updates, and
 `__main__.py` writes nothing unless every monitor's latest snapshot (read with no `as_of`,
 because the API echoes a requested date back) is today's and every read is complete.
-`docs/publisher-notification-job.md` is the full account.
+`docs/publisher-notification-job.md` is the full account. The job also writes one note per
+row, `Publisher said fixed on <date>`, when a reply says fixed and carries the date; it is
+the only part of a reply that reaches a row's notes, and it is written once.
+
+`publisher_notifications.alert_reasons` is **mirrored by the API's `alerts` SQL**
+(`Services/Admin/PublisherNotificationsQuery.cs` in openactive-monitor-api), which the
+overview's "Past contact threshold" KPI reads. Change one and the other must follow, or the
+KPI and the table disagree. The reply alerts — No reply, Needs help, Fix overdue — are on the
+dashboard side only until that SQL catches up.
 
 A monthly job records the KPI framework's figures:
 `.github/workflows/capture-metrics.yml` runs `python -m stewards.metrics` at 08:00 UTC on the
@@ -287,6 +300,8 @@ Env vars, or a `[stewards]` section in `.streamlit/secrets.toml` (env wins). See
 | `STEWARDS_CONTACT_THRESHOLD_DAYS` | Contact threshold, default 7 |
 | `STEWARDS_ALLOWED_DOMAIN` | Google workspace allowlist, default `theodi.org` |
 | `STEWARDS_DOCS_URL` | Runbooks site the sidebar links out to, default the project's GitHub Pages URL |
+| `STEWARDS_RESPONSE_FORM_URL` | The reply form the publisher email links to; `{reference}` becomes the row id |
+| `STEWARDS_JIRA_QUEUE_URL` | Queue that form files into, which the list links out to for replies it never received |
 | `STEWARDS_DISABLE_AUTH` | Skip the auth gate; honoured **only** when `STEWARDS_ENV=dev` |
 
 ## The backing reads

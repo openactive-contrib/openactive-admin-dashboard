@@ -15,6 +15,7 @@ DEFAULT_RESPONSE_FORM_URL = (
     "https://theodi.atlassian.net/servicedesk/customer/portal/35/create/10617"
     "?customfield_10550={reference}"
 )
+DEFAULT_JIRA_QUEUE_URL = "https://theodi.atlassian.net/jira/servicedesk/projects/OAT/queues"
 
 
 class ConfigError(RuntimeError):
@@ -37,6 +38,11 @@ class Settings:
     docs_url: str = DEFAULT_DOCS_URL
     response_form_url: str = DEFAULT_RESPONSE_FORM_URL
     """Publisher reply form. `{reference}` is replaced with the notification row's id."""
+
+    jira_queue_url: str = DEFAULT_JIRA_QUEUE_URL
+    """The queue the reply form files tickets in. A reply the API cannot match to a row is
+    refused and stays here, so the notification list links out to it rather than pretending
+    it can list what it was never sent."""
 
     @property
     def is_dev(self) -> bool:
@@ -95,6 +101,8 @@ def load_settings(source: Mapping[str, str]) -> Settings:
         docs_url=source.get("STEWARDS_DOCS_URL", "").strip() or DEFAULT_DOCS_URL,
         response_form_url=source.get("STEWARDS_RESPONSE_FORM_URL", "").strip()
         or DEFAULT_RESPONSE_FORM_URL,
+        jira_queue_url=source.get("STEWARDS_JIRA_QUEUE_URL", "").strip()
+        or DEFAULT_JIRA_QUEUE_URL,
     )
 
 
