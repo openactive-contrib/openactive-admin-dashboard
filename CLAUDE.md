@@ -58,7 +58,12 @@ no `/summary` entry.
 
 The publisher notification list reads and writes `/admin/publisher-notifications`: stored
 steward rows, not the daily batch, so its page names its own source and its reads are cached
-for 30 seconds rather than an hour. Each row also carries three read-only fields the API
+for 30 seconds rather than an hour. A row also carries the publisher's own reply to the
+notification email, written by a Jira webhook on the API and read-only here: nine fields that
+are not on `PublisherNotificationBody`, so a steward's save can never erase one. A reply the
+API cannot match to a row is refused and never stored, which is why the page explains that in
+words and links out to `STEWARDS_JIRA_QUEUE_URL` instead of listing it.
+`docs/publisher-response-form.md` is the full account. Each row also carries three read-only fields the API
 computes per publisher when it reads the row and never stores — `typical_opportunities` (the
 120-day median of daily future opportunities, Slots included), `opportunity_share` and
 `provider` (the catalogue host, shown through `PLATFORM_NAMES` as the Platform column and

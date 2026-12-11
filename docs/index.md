@@ -21,6 +21,8 @@ say what to do about it.
   contacting about open problems, and how to record that you did.
 - [Publisher notification job]({% link publisher-notification-job.md %}) — the daily job
   that fills the notification list, and the rules it raises problems by.
+- [Publisher reply form]({% link publisher-response-form.md %}) — how a publisher answers a
+  notification email, and where their answer shows on the list.
 - [Metric capture job]({% link metrics-capture-job.md %}) — the monthly job that records
   the KPI framework's figures, because the endpoints behind them keep no history.
 

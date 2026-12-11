@@ -617,7 +617,8 @@ def test_the_reply_counters_are_a_row_of_their_own_with_their_scope_stated() -> 
     assert "AWAITING RESPONSE" in text
     assert "NEED HELP" in text
     assert "EXCLUDED" in text
-    assert "count only Open and In progress rows" in text
+    # Awaiting response leaves out a row nobody has contacted, so the caption says so.
+    assert "contacted with no reply yet" in text
 
 
 @pytest.mark.parametrize(

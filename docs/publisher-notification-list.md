@@ -64,6 +64,8 @@ the full reasons. Closed and Excluded rows never alert and are hidden unless you
    form. The link fills in the row's id (for example `pn_dummy-leisure`), so the reply can
    be matched back to this row. Keep the link when you edit the draft. To use a different
    form, set `STEWARDS_RESPONSE_FORM_URL`; it must contain `{reference}`, where the id goes.
+   What the form asks, and where the answers appear, is the
+   [publisher reply form]({% link publisher-response-form.md %}).
 3. Under **Update this row**, set the status, the person responsible, the contact and the
    date contacted, add a note, and press **Save** at the bottom right of the pop-up. The
    pop-up stays open and says the row was saved.

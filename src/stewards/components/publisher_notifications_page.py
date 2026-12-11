@@ -117,7 +117,8 @@ def _render_kpis(summary: PublisherNotificationSummary) -> None:
     _render_stat_row(replies, "reply", width)
     st.caption(
         "Responded counts every publisher who has ever answered, whatever state their row "
-        "is in now. Awaiting response and need help count only Open and In progress rows."
+        "is in now. Awaiting response counts Open and In progress rows contacted with no "
+        "reply yet. Need help counts Open and In progress rows whose reply asked for help."
     )
 
 
