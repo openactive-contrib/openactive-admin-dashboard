@@ -1432,6 +1432,17 @@ def test_a_row_nobody_answered_says_so_and_links_nowhere() -> None:
     assert not app.main.get("link_button")
 
 
+def test_a_reply_with_no_further_answers_draws_no_empty_table() -> None:
+    """The steady state, not an edge case: the API's `Jira:Questions` allowlist is empty,
+    so every reply arrives with `response_answers` empty until a sixth question is added
+    to the form and allowed through. An empty Question/Answer table would be on screen for
+    every reply."""
+    app = run(_reply_script, "publisher_notifications_page2", 0)
+
+    assert "Fixed" in app.caption[0].value  # the reply itself still renders
+    assert not app.dataframe
+
+
 def _detail_script(sample: str, index: int) -> None:
     from datetime import date
 

@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import inspect
+import re
+from pathlib import Path
+
 import pytest
 
+from stewards import config
 from stewards.api.endpoints import Style
 from stewards.config import (
     DEFAULT_ALLOWED_DOMAIN,
@@ -17,6 +22,35 @@ from stewards.config import (
 )
 
 BASE = {"STEWARDS_API_BASE_URL": "https://api.test/", "STEWARDS_API_TOKEN": "secret"}
+
+#: The file deployments are told to copy. Its `[stewards]` keys are the documentation.
+EXAMPLE = Path(__file__).resolve().parents[2] / ".streamlit/secrets.toml.example"
+
+#: A `[stewards]` key, whether it is live or commented out as an optional one.
+_SETTING = re.compile(r"^#?\s*([a-z][a-z0-9_]*)\s*=")
+
+
+def documented_settings() -> list[str]:
+    """Every setting the example file offers, live lines and commented ones alike."""
+    section = EXAMPLE.read_text().partition("[stewards]")[2]
+    return [match.group(1) for line in section.splitlines() if (match := _SETTING.match(line))]
+
+
+def test_every_documented_setting_is_one_load_settings_reads() -> None:
+    """The example file is the only place a deployment learns a setting exists, so a key
+    documented there and read nowhere is a setting that silently does nothing.
+
+    `coverage_base_url` was exactly that for three months: offered to deployments, never
+    wired up. Checked against the source rather than by calling `load_settings`, because
+    the point is whether the key is looked up at all.
+    """
+    source = inspect.getsource(config.load_settings)
+    unread = [key for key in documented_settings() if f'"STEWARDS_{key.upper()}"' not in source]
+    assert not unread, f"documented but never read: {', '.join(unread)}"
+
+
+def test_the_example_documents_the_settings_a_deployment_has_to_set() -> None:
+    assert documented_settings()[:2] == ["api_base_url", "api_token"]
 
 
 def test_minimal_settings() -> None:
