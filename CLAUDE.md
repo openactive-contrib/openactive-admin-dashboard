@@ -91,7 +91,15 @@ path, with pre-checks naming the rules that take precedence on the same dataset)
 `decide.py` applies it, `reconcile.py` turns findings into row creates and updates, and
 `__main__.py` writes nothing unless every monitor's latest snapshot (read with no `as_of`,
 because the API echoes a requested date back) is today's and every read is complete.
-`docs/publisher-notification-job.md` is the full account.
+`docs/publisher-notification-job.md` is the full account. The job also writes one note per
+row, `Publisher said fixed on <date>`, when a reply says fixed and carries the date; it is
+the only part of a reply that reaches a row's notes, and it is written once.
+
+`publisher_notifications.alert_reasons` is **mirrored by the API's `alerts` SQL**
+(`Services/Admin/PublisherNotificationsQuery.cs` in openactive-monitor-api), which the
+overview's "Past contact threshold" KPI reads. Change one and the other must follow, or the
+KPI and the table disagree. The reply alerts — No reply, Needs help, Fix overdue — are on the
+dashboard side only until that SQL catches up.
 
 A monthly job records the KPI framework's figures:
 `.github/workflows/capture-metrics.yml` runs `python -m stewards.metrics` at 08:00 UTC on the

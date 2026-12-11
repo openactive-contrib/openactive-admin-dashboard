@@ -19,6 +19,7 @@ from stewards.monitors.publisher_notifications import (
     PLATFORM_NAMES,
     PUBLISHER_LINK_TEXT,
     REPLY,
+    REPLY_DUE_DAYS,
     REPLY_FILTERS,
     STATUSES,
     alert_reasons,
@@ -29,6 +30,7 @@ from stewards.monitors.publisher_notifications import (
     filter_options,
     has_alert,
     has_reply,
+    help_reason,
     importance_text,
     needs_seasonal_check,
     open_badge,
@@ -37,6 +39,8 @@ from stewards.monitors.publisher_notifications import (
     problem_alert,
     problem_frame,
     problems_json,
+    promised_fix_ahead,
+    promised_fix_overdue,
     publisher_link,
     reply_answer_frame,
     reply_facts,
@@ -44,6 +48,7 @@ from stewards.monitors.publisher_notifications import (
     reply_label,
     reply_stats,
     reply_tone,
+    reply_unreadable,
     resolution_alert,
     sort_rows,
     summary_stats,
@@ -790,3 +795,109 @@ def test_a_reply_counter_the_api_did_not_send_reads_as_em_dash() -> None:
     stats = reply_stats(PublisherNotificationSummary(responded=0))
     assert stats[0] == ("responded", "0", Tone.GREY)
     assert [value for _, value, _ in stats[1:]] == [EMPTY, EMPTY]
+
+
+# --- the reply alerts -----------------------------------------------------------------------
+#
+# Mirrored by the API's `alerts` SQL. These tests are this side of that pair.
+
+
+def _contacted(days_ago: int, **overrides: Any) -> PublisherNotification:
+    contacted = date.fromordinal(TODAY.toordinal() - days_ago).isoformat()
+    return row(date_contacted=contacted, **overrides)
+
+
+@pytest.mark.parametrize(
+    ("days_ago", "expected"),
+    [
+        (REPLY_DUE_DAYS, "No follow-up for 10 days"),
+        (REPLY_DUE_DAYS + 1, "No reply 11 days after contact"),
+    ],
+)
+def test_silence_escalates_from_a_chase_to_no_reply(days_ago: int, expected: str) -> None:
+    """Strictly older than the threshold, and one alert at a time: a row past the reply
+    threshold raises "No reply" instead of "Follow up", not as well as it."""
+    assert alert_reasons(_contacted(days_ago), TODAY) == (expected,)
+
+
+def test_a_publisher_who_answered_is_never_chased_for_silence() -> None:
+    answered = replied(
+        date_contacted=_contacted(30).date_contacted, response_status="not_an_issue"
+    )
+    assert "No reply" not in attention_label(answered, TODAY)
+
+
+def test_asking_for_help_raises_an_alert() -> None:
+    assert alert_reasons(replied(response_status="need_help"), TODAY) == (
+        "The publisher asked for help",
+    )
+
+
+def test_an_unreadable_status_asks_for_help_just_as_plainly() -> None:
+    """A renamed dropdown option would otherwise drop the publisher out of every queue."""
+    degraded = replied(
+        response_status=None, response_answers={"Response status": "Please call us"}
+    )
+    assert reply_unreadable(degraded)
+    assert alert_reasons(degraded, TODAY) == (
+        "The publisher answered with a status we could not read: Please call us",
+    )
+
+
+def test_an_unanswered_dropdown_is_not_an_unreadable_one() -> None:
+    """The quiet half of a null status: they skipped the question, which needs nobody."""
+    skipped = replied(response_status=None)
+    assert not reply_unreadable(skipped)
+    assert help_reason(skipped) is None
+    assert alert_reasons(skipped, TODAY) == ()
+
+
+@pytest.mark.parametrize(
+    ("fix_by", "expected"),
+    [("2026-10-14", None), ("2026-10-13", None), ("2026-10-12", 1)],
+)
+def test_a_promised_fix_is_overdue_only_once_the_day_has_gone_by(
+    fix_by: str, expected: int | None
+) -> None:
+    assert promised_fix_overdue(replied(fix_by=fix_by), TODAY) == expected
+
+
+def test_a_date_they_say_they_fixed_on_is_not_a_promise_to_chase() -> None:
+    assert (
+        promised_fix_overdue(replied(response_status="fixed", fix_by="2026-09-01"), TODAY)
+        is None
+    )
+
+
+def test_an_overdue_promise_names_the_date_and_the_delay() -> None:
+    late = replied(fix_by="2026-10-06")
+    assert alert_reasons(late, TODAY) == ("Promised a fix by 2026-10-06, 7 days ago",)
+
+
+def test_a_promise_still_ahead_holds_back_the_chase() -> None:
+    waiting = replied(date_contacted=_contacted(30).date_contacted)
+    assert promised_fix_ahead(waiting, TODAY)
+    assert alert_reasons(waiting, TODAY) == ()
+
+
+def test_a_request_for_help_is_not_a_promise_so_the_chase_stands() -> None:
+    """They gave a date while asking us for help. We owe them a reply, not silence."""
+    stuck = replied(date_contacted=_contacted(30).date_contacted, response_status="need_help")
+    assert not promised_fix_ahead(stuck, TODAY)
+    assert attention_label(stuck, TODAY) == "Follow up · Needs help"
+
+
+def test_a_resolved_row_raises_no_reply_alerts() -> None:
+    """A Resolved row is waiting to be closed. The API's counters scope the same way."""
+    settled = replied(status="resolved", response_status="need_help", fix_by="2026-01-01")
+    assert alert_reasons(settled, TODAY) == ()
+
+
+def test_the_table_cell_names_each_new_alert() -> None:
+    busy = replied(
+        date_contacted=_contacted(30).date_contacted,
+        response_status="need_help",
+        fix_by=None,
+        problems=[problem("dataset_stall", 7)],
+    )
+    assert attention_label(busy, TODAY) == "Follow up · Needs help · Past threshold"

@@ -35,6 +35,13 @@ A row is flagged, and sorts to the top, when its status is **Open** or **In prog
 
 - it has never been contacted, or
 - the last contact was more than 5 days ago, or
+- nobody has replied more than 10 days after we made contact. This replaces the follow-up
+  reason rather than joining it: past 10 days of silence the row reads **No reply**, not
+  **Follow up**, or
+- the publisher asked for help, or answered with a response status we could not read. The
+  second case matters because a reply we cannot classify counts as answered, so without it
+  such a publisher would sit in no queue at all, or
+- the publisher said they were fixing it by a date that has now gone by, or
 - one of its problems has passed its Slack alert threshold: a dataset-wide stall at 5 days,
   a single-feed stall on a Slot or ScheduledSession feed at 10 days, or a feed ingestion
   error at 10 days, or
@@ -46,9 +53,14 @@ A **Resolved** row is waiting to be closed, not contacted, so it is never flagge
 contacted or due a follow-up. It is flagged only to tell the publisher: when it has a date
 contacted earlier than a problem's resolved date.
 
+A row is **not** flagged for a follow-up while the publisher has promised a fix by a date
+that has not arrived: we are waiting on them by agreement, and chasing before the date is
+noise. Only a promise holds the chase back. A publisher who asked for help and happened to
+give a date has promised nothing, so that row is still chased.
+
 A flagged row's **Needs attention** cell is red. It names each kind of reason once: **Never
-contacted**, **Follow up**, **Past threshold** or **Tell publisher**. Select the row to see
-the full reasons. Closed and Excluded rows never alert and are hidden unless you turn on
+contacted**, **Follow up**, **No reply**, **Needs help**, **Fix overdue**, **Past threshold**
+or **Tell publisher**. Select the row to see the full reasons. Closed and Excluded rows never alert and are hidden unless you turn on
 **Show closed and excluded**, or pick that status in the **Status** filter.
 
 ## Working a row

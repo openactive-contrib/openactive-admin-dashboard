@@ -94,7 +94,9 @@ def _render_blurb() -> None:
         st.markdown(
             "One row per publisher with open problems, kept by the stewards team. Rows that "
             "need attention today come first: never contacted, no follow-up for more than "
-            f"{pn.FOLLOW_UP_DAYS} days, a problem past its Slack alert threshold, or a "
+            f"{pn.FOLLOW_UP_DAYS} days, no reply more than {pn.REPLY_DUE_DAYS} days after "
+            "contact, a publisher asking for help, a promised fix date gone by, a problem "
+            "past its Slack alert threshold, or a "
             "problem resolved since the publisher was last contacted. Once you have told "
             "the publisher, save the row with that day's date contacted. Set a row to "
             "Excluded instead of Closed when its problems will not be fixed, for example a "

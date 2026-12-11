@@ -574,3 +574,87 @@ def test_actions_are_ordered_by_publisher_name() -> None:
     bravo = row("pn_b", publisher_id="pub_b", publisher_name="Bravo", problems=[])
     plan = plan_for(snap(stall("z", "zed"), stall("b", "Bravo"), STALL), bravo)
     assert [a.publisher_name for a in plan.actions] == ["Alpha Leisure", "Bravo", "zed"]
+
+
+# --- the publisher's own reply ---------------------------------------------------------------
+#
+# The reply columns are read-only to the job, as they are to a steward: `to_body()` sends
+# none of them. The note is the only way what the publisher claimed reaches the row's notes.
+
+
+def fixed_reply(**fields: Any) -> dict[str, Any]:
+    return {
+        "responded_at": "2026-10-05T09:14:02Z",
+        "response_status": "fixed",
+        "fix_by": "2026-10-04",
+        **fields,
+    }
+
+
+def test_a_publisher_reported_fix_is_noted_on_the_row() -> None:
+    working = row(status="in_progress", problems=[stored(STALL)], **fixed_reply())
+    action = only(plan_for(snap(STALL), working))
+    assert isinstance(action, Update)
+    assert action.body.notes == "Publisher said fixed on 2026-10-04."
+
+
+def test_the_note_is_added_once_and_not_on_every_run() -> None:
+    """The second run has nothing else to change either, so it plans no action at all."""
+    said = "Publisher said fixed on 2026-10-04."
+    settled = row(
+        status="in_progress",
+        problems=[stored(STALL)],
+        notes=said,
+        dataset_url=ALPHA_URL,
+        problem_count=1,
+        monitors=["dataset_stall"],
+        oldest_days_open=6,
+        **fixed_reply(),
+    )
+    assert plan_for(snap(STALL), settled).actions == ()
+
+
+def test_the_note_joins_the_steward_s_own_notes() -> None:
+    working = row(
+        status="in_progress", problems=[stored(STALL)], notes="Emailed.", **fixed_reply()
+    )
+    action = only(plan_for(snap(STALL), working))
+    assert isinstance(action, Update)
+    assert action.body.notes == "Emailed.\nPublisher said fixed on 2026-10-04."
+
+
+def test_a_reported_fix_with_no_date_is_not_noted() -> None:
+    """ "Fixed" with no date is a claim about nothing in particular, and the day we heard
+    it is not the day they fixed it."""
+    working = row(
+        status="in_progress",
+        problems=[stored(STALL)],
+        dataset_url=ALPHA_URL,
+        problem_count=1,
+        monitors=["dataset_stall"],
+        oldest_days_open=6,
+        **fixed_reply(fix_by=None),
+    )
+    assert plan_for(snap(STALL), working).actions == ()
+
+
+def test_a_promise_to_fix_is_not_a_report_of_one() -> None:
+    working = row(
+        status="in_progress",
+        problems=[stored(STALL)],
+        dataset_url=ALPHA_URL,
+        problem_count=1,
+        monitors=["dataset_stall"],
+        oldest_days_open=6,
+        **fixed_reply(response_status="fixing", fix_by="2026-11-01"),
+    )
+    assert plan_for(snap(STALL), working).actions == ()
+
+
+def test_the_note_never_sends_a_reply_column_back() -> None:
+    working = row(status="in_progress", problems=[stored(STALL)], **fixed_reply())
+    action = only(plan_for(snap(STALL), working))
+    assert isinstance(action, Update)
+    sent = action.body.model_dump()
+    assert not [key for key in sent if key.startswith(("jira_", "response_"))]
+    assert "fix_by" not in sent

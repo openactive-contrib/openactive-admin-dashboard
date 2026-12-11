@@ -62,9 +62,23 @@ away.
 - The pop-up, when you select the row: the facts, what they wrote, any further answers, and
   **Open the ticket**, which opens the Jira issue in a new tab.
 
-A reply changes nothing by itself. It sets no status, closes no row and raises no alert; a
-publisher saying they have fixed something is a claim to check, not a resolution. The daily
-job still resolves a row only when the problems themselves clear.
+A reply never changes a row's status. A publisher saying they have fixed something is a
+claim to check, not a resolution, and the daily job still resolves a row only when the
+problems themselves clear. What a reply can do is flag the row for a steward:
+
+| The row is flagged | When |
+|---|---|
+| **Needs help** | they asked for help, or answered with a status we could not read |
+| **Fix overdue** | they said they were fixing it by a date that has now gone by |
+| **No reply** | nobody has answered more than 10 days after we made contact |
+
+A promised fix date that has not arrived does the opposite: it holds the **Follow up** chase
+back, because we are waiting on them by agreement. Only a promise counts — a publisher who
+asked for help and happened to give a date has promised nothing, so that row is still chased.
+
+When a reply says fixed and carries the date, the daily job writes `Publisher said fixed on
+<date>` into the row's notes, once. That is the only part of a reply that reaches the
+notes, because everything else about it is read-only on both sides.
 
 ## A reply from another organisation
 
