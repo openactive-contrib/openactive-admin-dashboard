@@ -62,6 +62,12 @@ _STATUS_TONES = {
     # Schema compliance: a feed meets the standard, falls short of it, or breaks it.
     "pass": Tone.GREEN,
     "fail": Tone.RED,
+    # What a publisher said on the reply form. `need_help` is red because it is a queue to
+    # act on; `not_an_issue` is grey because it is their judgement, not a state of the feed.
+    "fixed": Tone.GREEN,
+    "fixing": Tone.AMBER,
+    "need_help": Tone.RED,
+    "not_an_issue": Tone.GREY,
 }
 
 _STATUS_LABELS = {
@@ -83,6 +89,10 @@ _STATUS_LABELS = {
     "error": "Error",
     "pass": "Pass",
     "fail": "Fail",
+    "fixed": "Fixed",
+    "fixing": "Fixing",
+    "need_help": "Need help",
+    "not_an_issue": "Not an issue",
 }
 
 

@@ -18,6 +18,8 @@ from stewards.monitors.publisher_notifications import (
     NOTES_MAX,
     PLATFORM_NAMES,
     PUBLISHER_LINK_TEXT,
+    REPLY,
+    REPLY_FILTERS,
     STATUSES,
     alert_reasons,
     apply_edits,
@@ -26,14 +28,22 @@ from stewards.monitors.publisher_notifications import (
     created_text,
     filter_options,
     has_alert,
+    has_reply,
     importance_text,
     needs_seasonal_check,
     open_badge,
+    organisation_mismatch,
     platform_label,
     problem_alert,
     problem_frame,
     problems_json,
     publisher_link,
+    reply_answer_frame,
+    reply_facts,
+    reply_filter_label,
+    reply_label,
+    reply_stats,
+    reply_tone,
     resolution_alert,
     sort_rows,
     summary_stats,
@@ -56,6 +66,20 @@ def row(**overrides: Any) -> PublisherNotification:
         "problems": [],
     }
     return PublisherNotification.model_validate({**payload, **overrides})
+
+
+def replied(**overrides: Any) -> PublisherNotification:
+    """A row whose publisher answered: fixing, acknowledged, from their own organisation."""
+    payload: dict[str, Any] = {
+        "responded_at": "2026-10-11T09:14:02Z",
+        "response_status": "fixing",
+        "acknowledged": True,
+        "fix_by": "2026-10-20",
+        "response_organisation": "Dummy Leisure",
+        "jira_key": "OAT-9",
+        "jira_url": "https://theodi.atlassian.net/browse/OAT-9",
+    }
+    return row(**{**payload, **overrides})
 
 
 def problem(monitor_id: str, days_open: int, feed_type: str = "Slot") -> dict[str, Any]:
@@ -323,8 +347,18 @@ def test_summary_cards_are_the_statuses_without_need_attention() -> None:
         "resolved",
         "never contacted",
         "closed",
+        "excluded",
     ]
     assert stats[2] == ("resolved", "3", Tone.GREEN)
+
+
+def test_every_status_has_a_card_so_the_cards_add_up_to_the_publishers() -> None:
+    summary = PublisherNotificationSummary(
+        publishers=30, open=12, in_progress=7, resolved=0, closed=10, excluded=1
+    )
+    counted = {label for label, _, _ in summary_stats(summary)} - {"never contacted"}
+    assert counted == {"open", "in progress", "resolved", "closed", "excluded"}
+    assert summary.open + summary.in_progress + summary.resolved == 19
 
 
 def test_problem_frame_marks_past_threshold() -> None:
@@ -560,3 +594,199 @@ def test_open_badge_is_a_red_count_of_open_rows() -> None:
 @pytest.mark.parametrize("count", [0, None])
 def test_no_badge_when_no_row_is_open(count: int | None) -> None:
     assert open_badge(PublisherNotificationSummary(open=count, alerts=5)) is None
+
+
+# --- the publisher's reply ------------------------------------------------------------------
+
+
+def test_a_row_nobody_answered_has_no_reply() -> None:
+    quiet = row()
+    assert not has_reply(quiet)
+    assert reply_label(quiet) == EMPTY
+    # Unshaded rather than grey: a blank cell is not a state.
+    assert reply_tone(quiet) is None
+    assert reply_facts(quiet) == ()
+
+
+def test_the_reply_cell_names_what_the_publisher_said() -> None:
+    answered = replied()
+    assert has_reply(answered)
+    assert reply_label(answered) == "Fixing"
+    assert reply_tone(answered) is Tone.AMBER
+    assert reply_label(replied(response_status="fixed")) == "Fixed"
+    assert reply_tone(replied(response_status="fixed")) is Tone.GREEN
+    assert reply_tone(replied(response_status="need_help")) is Tone.RED
+    assert reply_label(replied(response_status="not_an_issue")) == "Not an issue"
+
+
+def test_a_reply_the_api_could_not_classify_still_reads_as_a_reply() -> None:
+    """The form can be reworded without a release, and then `response_status` is null."""
+    vague = replied(response_status=None)
+    assert reply_label(vague) == "Replied"
+    assert reply_tone(vague) is Tone.GREY
+    assert reply_facts(vague)[0] == (REPLY, "Replied")
+
+
+def test_a_reply_from_another_organisation_is_named_and_red() -> None:
+    elsewhere = replied(response_organisation="Example Software Ltd")
+    assert organisation_mismatch(elsewhere) == (
+        "The reply came from Example Software Ltd, not Dummy Leisure"
+    )
+    assert reply_label(elsewhere) == "Fixing · other organisation"
+    # Red whatever the reply says: the publisher may never have seen the email.
+    good_news = replied(response_status="fixed", response_organisation="Acme")
+    assert reply_tone(good_news) is Tone.RED
+
+
+@pytest.mark.parametrize(
+    "organisation",
+    [
+        "Dummy Leisure",
+        "dummy leisure",
+        "Dummy Leisure Ltd",
+        "The Dummy Leisure Trust",
+        "Dummy  Leisure!",
+    ],
+)
+def test_a_legal_suffix_or_a_typo_is_not_another_organisation(organisation: str) -> None:
+    assert organisation_mismatch(replied(response_organisation=organisation)) is None
+
+
+@pytest.mark.parametrize(
+    ("organisation", "publisher"),
+    [("", "Dummy Leisure"), ("Acme", ""), ("Ltd", "Dummy Leisure"), ("Acme", "The Ltd")],
+)
+def test_no_mismatch_without_two_names_to_compare(organisation: str, publisher: str) -> None:
+    """A blank on either side, or a name that is nothing but noise words, says nothing."""
+    assert (
+        organisation_mismatch(
+            replied(response_organisation=organisation, publisher_name=publisher)
+        )
+        is None
+    )
+
+
+def test_an_ampersand_reads_as_a_word() -> None:
+    assert (
+        organisation_mismatch(
+            replied(response_organisation="Pools & Parks", publisher_name="Pools and Parks")
+        )
+        is None
+    )
+
+
+def test_reply_facts_read_in_order_and_skip_what_the_form_did_not_fill() -> None:
+    facts = reply_facts(replied())
+    assert facts == (
+        (REPLY, "Fixing"),
+        ("Acknowledged", "Yes"),
+        ("Fix by", "2026-10-20"),
+        ("Organisation", "Dummy Leisure"),
+        # UK time, from a UTC timestamp: 09:14 UTC in October is 10:14 in London.
+        ("Replied", "2026-10-11 10:14"),
+        ("Ticket", "OAT-9"),
+    )
+    bare = reply_facts(
+        replied(acknowledged=None, fix_by=None, response_organisation=None, jira_key=None)
+    )
+    assert [label for label, _ in bare] == [REPLY, "Replied"]
+
+
+def test_a_promised_date_and_a_met_one_are_named_differently() -> None:
+    assert ("Fix by", "2026-10-20") in reply_facts(replied())
+    assert ("Fixed on", "2026-10-20") in reply_facts(replied(response_status="fixed"))
+    assert ("Acknowledged", "No") in reply_facts(replied(acknowledged=False))
+
+
+def test_the_other_answers_are_shown_as_they_arrived() -> None:
+    frame = reply_answer_frame(replied(response_answers={"Anything else?": "Dev is away."}))
+    assert list(frame.columns) == ["Question", "Answer"]
+    assert frame.iloc[0].tolist() == ["Anything else?", "Dev is away."]
+
+
+def test_a_row_with_no_other_answers_has_an_empty_frame() -> None:
+    frame = reply_answer_frame(replied())
+    assert frame.empty
+    assert list(frame.columns) == ["Question", "Answer"]
+
+
+def test_the_reply_column_sits_after_the_contact_date() -> None:
+    rows = [replied(id="pn_r"), row(id="pn_q")]
+    frame, tones = to_dataframe(rows, TODAY), tone_frame(rows, TODAY)
+
+    assert list(COLUMNS).index(REPLY) == list(COLUMNS).index("Last contacted") + 1
+    assert list(frame[REPLY]) == ["Fixing", EMPTY]
+    assert list(tones[REPLY]) == [Tone.AMBER.value, ""]
+
+
+# --- the reply filter -----------------------------------------------------------------------
+
+
+def reply_listing() -> list[PublisherNotification]:
+    return [
+        replied(id="pn_fixing"),
+        replied(id="pn_help", response_status="need_help"),
+        replied(id="pn_other", response_organisation="Example Software Ltd"),
+        row(id="pn_silent"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("token", "expected"),
+    [
+        ("", ["pn_fixing", "pn_help", "pn_other", "pn_silent"]),
+        ("replied", ["pn_fixing", "pn_help", "pn_other"]),
+        ("no_reply", ["pn_silent"]),
+        ("fixing", ["pn_fixing", "pn_other"]),
+        ("need_help", ["pn_help"]),
+        ("fixed", []),
+        ("other_organisation", ["pn_other"]),
+    ],
+)
+def test_the_reply_filter_keeps_what_it_names(token: str, expected: list[str]) -> None:
+    assert [r.id for r in apply_filters(reply_listing(), reply=token)] == expected
+
+
+def test_the_reply_filter_choices_are_the_form_plus_the_two_states() -> None:
+    assert [token for token, _ in REPLY_FILTERS] == [
+        "replied",
+        "no_reply",
+        "fixed",
+        "fixing",
+        "need_help",
+        "not_an_issue",
+        "other_organisation",
+    ]
+    assert reply_filter_label("need_help") == "Need help"
+    assert reply_filter_label("") == "Any"
+
+
+def test_the_search_box_also_finds_the_organisation_that_replied() -> None:
+    rows = reply_listing()
+    assert [r.id for r in apply_filters(rows, search="example software")] == ["pn_other"]
+
+
+def test_the_reply_filter_combines_with_the_others() -> None:
+    rows = [replied(id="pn_open", status="open"), replied(id="pn_prog", status="in_progress")]
+    assert [r.id for r in apply_filters(rows, reply="replied", status="open")] == ["pn_open"]
+
+
+# --- the reply cards ------------------------------------------------------------------------
+
+
+def test_the_reply_cards_keep_the_three_counters_apart() -> None:
+    stats = reply_stats(
+        PublisherNotificationSummary(responded=4, awaiting_response=7, need_help=2)
+    )
+    assert stats == (
+        # A measurement of how well the emails land, not a queue, so it carries no colour.
+        ("responded", "4", Tone.GREY),
+        ("awaiting response", "7", Tone.AMBER),
+        ("need help", "2", Tone.RED),
+    )
+
+
+def test_a_reply_counter_the_api_did_not_send_reads_as_em_dash() -> None:
+    stats = reply_stats(PublisherNotificationSummary(responded=0))
+    assert stats[0] == ("responded", "0", Tone.GREY)
+    assert [value for _, value, _ in stats[1:]] == [EMPTY, EMPTY]
