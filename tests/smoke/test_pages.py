@@ -599,6 +599,45 @@ def test_notification_list_filters_by_platform() -> None:
     assert list(app.dataframe[0].value["Platform"]) == ["Bookteq"]
 
 
+def test_the_notification_table_says_what_the_publisher_replied() -> None:
+    app = run("01_publisher_notifications.py")
+    frame = app.dataframe[0].value
+    # Dummy Leisure answered asking for help; nobody has heard from Dummy Sports Trust.
+    assert list(frame["Reply"]) == ["Need help", "—"]
+    assert list(frame.columns).index("Reply") == list(frame.columns).index("Last contacted") + 1
+
+
+def test_the_reply_counters_are_a_row_of_their_own_with_their_scope_stated() -> None:
+    text = text_of(run("01_publisher_notifications.py"))
+    # The summary fixture: responded 2, awaiting response 0, need help 1, excluded 0.
+    assert "RESPONDED" in text
+    assert "AWAITING RESPONSE" in text
+    assert "NEED HELP" in text
+    assert "EXCLUDED" in text
+    assert "count only Open and In progress rows" in text
+
+
+@pytest.mark.parametrize(
+    ("token", "expected"),
+    [("need_help", ["Need help"]), ("no_reply", ["—"]), ("fixed", [])],
+)
+def test_the_notification_list_filters_by_reply(token: str, expected: list[str]) -> None:
+    app = run("01_publisher_notifications.py")
+    app.selectbox(key="pn_reply").set_value(token).run()
+    assert not app.exception, [e.value for e in app.exception]
+    shown = list(app.dataframe[0].value["Reply"]) if app.dataframe else []
+    assert shown == expected
+
+
+def test_a_reply_from_another_organisation_is_marked_in_the_table() -> None:
+    app = run("01_publisher_notifications.py")
+    app.toggle(key="pn_show_closed").set_value(True).run()
+    app.selectbox(key="pn_reply").set_value("other_organisation").run()
+    assert not app.exception, [e.value for e in app.exception]
+    # Dummy Pools' reply came from Example Software Ltd.
+    assert list(app.dataframe[0].value["Reply"]) == ["Fixed · other organisation"]
+
+
 def test_the_notebooks_page_links_each_notebook_to_colab() -> None:
     from stewards.notebooks import load_manifest
 

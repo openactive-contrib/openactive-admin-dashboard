@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 
 import streamlit as st
@@ -19,7 +20,7 @@ from stewards.components.surface import DANGER_PREFIX, card
 from stewards.config import get_settings
 from stewards.monitors import publisher_notifications as pn
 from stewards.monitors.email_draft import draft_publisher_email
-from stewards.monitors.thresholds import status_label
+from stewards.monitors.thresholds import Tone, status_label
 
 CRUMB = "Publishers"
 TITLE = "Publisher notification list"
@@ -69,7 +70,7 @@ def render_publisher_notifications_page() -> None:
         key="pn_dialog",
         table_key=TABLE_KEY,
         title=lambda row: row.publisher_name or row.publisher_id or row.id,
-        render=lambda row: _render_detail(row, today),
+        render=lambda row: render_detail(row, today),
         actions=lambda row: _render_actions(row, today),
     )
     layout.render_footer(
@@ -88,24 +89,41 @@ def _render_blurb() -> None:
             "problem resolved since the publisher was last contacted. Once you have told "
             "the publisher, save the row with that day's date contacted. Set a row to "
             "Excluded instead of Closed when its problems will not be fixed, for example a "
-            "dataset being offboarded: the daily job then stops raising its datasets."
+            "dataset being offboarded: the daily job then stops raising its datasets. "
+            "Publishers answer through the form linked in the email; what they said shows "
+            "in the Reply column, and in full when you open the row."
         )
 
 
 def _render_kpis(summary: PublisherNotificationSummary) -> None:
-    stats = pn.summary_stats(summary)
-    for index, (column, (label, value, tone)) in enumerate(
-        zip(st.columns(len(stats)), stats, strict=True)
-    ):
-        with column, card(f"kpi_notifications_{index}"):
-            layout.tone_metric(label, value, tone, slug=f"notifications{index}")
+    """The statuses on one row, the reply counters on another.
+
+    Two rows rather than one long one, because the two sets do not mean the same kind of
+    thing and the caption has to be able to say so: the statuses describe every row on the
+    list, while two of the three reply counters describe only the rows still being worked.
+    """
+    statuses, replies = pn.summary_stats(summary), pn.reply_stats(summary)
+    width = max(len(statuses), len(replies))
+    _render_stat_row(statuses, "status", width)
+    _render_stat_row(replies, "reply", width)
+    st.caption(
+        "Responded counts every publisher who has ever answered, whatever state their row "
+        "is in now. Awaiting response and need help count only Open and In progress rows."
+    )
+
+
+def _render_stat_row(stats: Sequence[tuple[str, str, Tone]], group: str, width: int) -> None:
+    """One row of KPI cards, laid out on `width` columns so both rows line up."""
+    columns = st.columns(width)
+    for index, (label, value, tone) in enumerate(stats):
+        with columns[index], card(f"kpi_notifications_{group}_{index}"):
+            layout.tone_metric(label, value, tone, slug=f"notifications{group}{index}")
 
 
 def _render_filters(rows: list[PublisherNotification]) -> list[PublisherNotification]:
     statuses, stakeholders, platforms = pn.filter_options(rows)
-    search_col, status_col, stakeholder_col, platform_col, closed_col = st.columns(
-        [3, 2, 2, 2, 1.4], vertical_alignment="bottom"
-    )
+    columns = st.columns([2.6, 2, 2, 2, 2, 1.4], vertical_alignment="bottom")
+    search_col, status_col, stakeholder_col, platform_col, reply_col, closed_col = columns
     search = search_col.text_input(
         "Search", placeholder="Publisher, id, contact or platform", key="pn_search"
     )
@@ -127,6 +145,12 @@ def _render_filters(rows: list[PublisherNotification]) -> list[PublisherNotifica
         format_func=lambda value: value or "Any",
         key="pn_platform",
     )
+    reply = reply_col.selectbox(
+        pn.REPLY,
+        [ANY, *(token for token, _ in pn.REPLY_FILTERS)],
+        format_func=pn.reply_filter_label,
+        key="pn_reply",
+    )
     show_closed = closed_col.toggle("Show closed and excluded", key="pn_show_closed")
     return pn.apply_filters(
         rows,
@@ -134,6 +158,7 @@ def _render_filters(rows: list[PublisherNotification]) -> list[PublisherNotifica
         status=status or ANY,
         stakeholder=stakeholder or ANY,
         platform=platform or ANY,
+        reply=reply or ANY,
         # Choosing "Closed" or "Excluded" in the dropdown is asking to see those rows.
         show_closed=show_closed or status in pn.FINISHED_STATUSES,
     )
@@ -151,7 +176,9 @@ def _render_table(ordered: list[PublisherNotification], today: date) -> int | No
     )
 
 
-def _render_detail(row: PublisherNotification, today: date) -> None:
+def render_detail(row: PublisherNotification, today: date) -> None:
+    """The pop-up's body: why the row is flagged, what we know, what they said, the edit
+    fields and the email draft."""
     with card("notification_detail"):
         saved = st.session_state.pop(SAVED_KEY, None)
         if saved:
@@ -161,6 +188,8 @@ def _render_detail(row: PublisherNotification, today: date) -> None:
             st.warning(" · ".join(reasons), icon=":material/notifications:")
         if pn.needs_seasonal_check(row):
             st.warning(pn.SEASONAL_CHECK_TEXT, icon=":material/calendar_month:")
+        if (mismatch := pn.organisation_mismatch(row)) is not None:
+            st.warning(mismatch, icon=":material/warning:")
         st.caption(
             " · ".join(
                 [
@@ -177,6 +206,7 @@ def _render_detail(row: PublisherNotification, today: date) -> None:
             st.caption(importance)
         if row.notes:
             st.text(row.notes)
+        render_reply(row)
 
         problems = pn.problem_frame(row)
         if problems.empty:
@@ -186,6 +216,26 @@ def _render_detail(row: PublisherNotification, today: date) -> None:
         render_edit_fields(row, today)
         draft = draft_publisher_email(row, today, form_url=get_settings().response_form_url)
         render_editable_draft(draft, key=draft_key(row))
+
+
+def render_reply(row: PublisherNotification) -> None:
+    """What the publisher said on the form, and a link to the ticket holding it.
+
+    Read-only, like everything else about a reply: the steward's fields below it are the
+    only part of the row this page can write.
+    """
+    st.markdown(f"**{pn.REPLY}**")
+    if not pn.has_reply(row):
+        st.caption("No reply yet. The email links to the form, and an answer lands here.")
+        return
+    st.caption(" · ".join(f"{label}: {value}" for label, value in pn.reply_facts(row)))
+    if row.response_details:
+        st.text(row.response_details)
+    answers = pn.reply_answer_frame(row)
+    if not answers.empty:
+        st.dataframe(answers, hide_index=True, width="stretch")
+    if row.jira_url:
+        st.link_button("Open the ticket", row.jira_url, icon=":material/open_in_new:")
 
 
 def _prefix(row: PublisherNotification) -> str:
