@@ -48,7 +48,18 @@
             "updated_at": "2026-10-01T09:30:00Z",
             "typical_opportunities": 12500,
             "opportunity_share": 0.021,
-            "provider": "opendata.leisurecloud.live"
+            "provider": "opendata.leisurecloud.live",
+            "jira_key": "OAT-9",
+            "jira_url": "https://theodi.atlassian.net/browse/OAT-9",
+            "acknowledged": true,
+            "response_status": "need_help",
+            "fix_by": "2026-10-20",
+            "response_details": "We can see the feed has stopped. We need help working out why.",
+            "response_organisation": "Dummy Leisure Trust",
+            "responded_at": "2026-10-11T09:14:02Z",
+            "response_answers": {
+                "Anything else we should know?": "Our developer is away until the 19th."
+            }
         },
         {
             "id": "pn_dummy-never-contacted",
@@ -79,7 +90,16 @@
             "updated_at": "2026-10-08T09:00:00Z",
             "typical_opportunities": null,
             "opportunity_share": null,
-            "provider": "app.bookteq.com"
+            "provider": "app.bookteq.com",
+            "jira_key": null,
+            "jira_url": null,
+            "acknowledged": null,
+            "response_status": null,
+            "fix_by": null,
+            "response_details": null,
+            "response_organisation": null,
+            "responded_at": null,
+            "response_answers": null
         }
     ],
     "meta": {
