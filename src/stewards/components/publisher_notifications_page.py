@@ -42,6 +42,14 @@ SAVED_KEY = "pn_saved"
 #: Save is the main action in the pop-up, so it is wider than Delete beside it (pixels).
 SAVE_WIDTH = 140
 
+UNMATCHED_TITLE = "Replies that matched no row"
+UNMATCHED_TEXT = (
+    "A reply only reaches this list if it carries the reference from the link in our email. "
+    "One sent without it, or naming a row that has since been deleted, is refused and stays "
+    "in the Jira queue instead, so it appears nowhere on this page. Check the queue if a "
+    "publisher says they have answered and their row still shows no reply."
+)
+
 
 def render_publisher_notifications_page() -> None:
     try:
@@ -73,6 +81,7 @@ def render_publisher_notifications_page() -> None:
         render=lambda row: render_detail(row, today),
         actions=lambda row: _render_actions(row, today),
     )
+    _render_unmatched_replies()
     layout.render_footer(
         QUERY,
         note="These rows are stored; the daily batch does not rewrite them.",
@@ -174,6 +183,23 @@ def _render_table(ordered: list[PublisherNotification], today: date) -> int | No
         key=TABLE_KEY,
         empty_message="No publishers match these filters.",
     )
+
+
+def _render_unmatched_replies() -> None:
+    """Where a reply goes when the API cannot match it to a row.
+
+    There is nothing to list here: such a reply is refused and never stored, so the
+    dashboard never sees it. The panel exists to say so, because the alternative is a
+    steward reading an empty Reply column as proof that a publisher never answered.
+    """
+    with card("unmatched_replies"):
+        st.markdown(f"**{UNMATCHED_TITLE}**")
+        st.caption(UNMATCHED_TEXT)
+        st.link_button(
+            "Open the Jira queue",
+            get_settings().jira_queue_url,
+            icon=":material/open_in_new:",
+        )
 
 
 def render_detail(row: PublisherNotification, today: date) -> None:

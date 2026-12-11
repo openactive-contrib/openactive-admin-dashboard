@@ -8,6 +8,8 @@ from stewards.api.endpoints import Style
 from stewards.config import (
     DEFAULT_ALLOWED_DOMAIN,
     DEFAULT_DOCS_URL,
+    DEFAULT_JIRA_QUEUE_URL,
+    DEFAULT_RESPONSE_FORM_URL,
     DEFAULT_THRESHOLD_DAYS,
     ConfigError,
     Settings,
@@ -145,6 +147,35 @@ def test_a_blank_docs_url_falls_back_to_the_default() -> None:
         {"STEWARDS_API_BASE_URL": "https://api.test", "STEWARDS_DOCS_URL": "   "}
     )
     assert settings.docs_url == DEFAULT_DOCS_URL
+
+
+# --- the publisher reply form and its queue -----------------------------------------------
+
+
+def test_the_reply_form_and_its_queue_default_to_the_odi_service_desk() -> None:
+    settings = load_settings(BASE)
+    assert settings.response_form_url == DEFAULT_RESPONSE_FORM_URL
+    assert settings.jira_queue_url == DEFAULT_JIRA_QUEUE_URL
+
+
+def test_the_reply_form_and_its_queue_are_configurable() -> None:
+    settings = load_settings(
+        BASE
+        | {
+            "STEWARDS_RESPONSE_FORM_URL": " https://forms.test/create?ref={reference} ",
+            "STEWARDS_JIRA_QUEUE_URL": " https://jira.test/queues/5 ",
+        }
+    )
+    assert settings.response_form_url == "https://forms.test/create?ref={reference}"
+    assert settings.jira_queue_url == "https://jira.test/queues/5"
+
+
+def test_a_blank_queue_url_falls_back_to_the_default() -> None:
+    """Blank is a deployment that left the key in and emptied it, not a request for no
+    link: the panel has nowhere else to send a steward, so it keeps the default."""
+    assert load_settings(BASE | {"STEWARDS_JIRA_QUEUE_URL": "   "}).jira_queue_url == (
+        DEFAULT_JIRA_QUEUE_URL
+    )
 
 
 # --- the API shape ------------------------------------------------------------------------

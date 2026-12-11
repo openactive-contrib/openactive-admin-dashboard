@@ -287,6 +287,8 @@ Env vars, or a `[stewards]` section in `.streamlit/secrets.toml` (env wins). See
 | `STEWARDS_CONTACT_THRESHOLD_DAYS` | Contact threshold, default 7 |
 | `STEWARDS_ALLOWED_DOMAIN` | Google workspace allowlist, default `theodi.org` |
 | `STEWARDS_DOCS_URL` | Runbooks site the sidebar links out to, default the project's GitHub Pages URL |
+| `STEWARDS_RESPONSE_FORM_URL` | The reply form the publisher email links to; `{reference}` becomes the row id |
+| `STEWARDS_JIRA_QUEUE_URL` | Queue that form files into, which the list links out to for replies it never received |
 | `STEWARDS_DISABLE_AUTH` | Skip the auth gate; honoured **only** when `STEWARDS_ENV=dev` |
 
 ## The backing reads

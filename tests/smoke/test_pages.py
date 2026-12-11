@@ -14,6 +14,9 @@ import pytest
 import respx
 from streamlit.testing.v1 import AppTest
 
+from stewards import config
+from stewards.components.publisher_notifications_page import UNMATCHED_TITLE
+from stewards.config import DEFAULT_JIRA_QUEUE_URL
 from stewards.monitors.publisher_notifications import PUBLISHER_LINK_TEXT
 
 VIEWS_DIR = Path(__file__).resolve().parents[2] / "src" / "stewards" / "views"
@@ -636,6 +639,26 @@ def test_a_reply_from_another_organisation_is_marked_in_the_table() -> None:
     assert not app.exception, [e.value for e in app.exception]
     # Dummy Pools' reply came from Example Software Ltd.
     assert list(app.dataframe[0].value["Reply"]) == ["Fixed · other organisation"]
+
+
+def test_the_list_says_where_a_reply_that_matched_no_row_went() -> None:
+    """The one thing the page cannot show. A reply the API could not match to a row is
+    refused and never stored, so the panel has to explain the gap in words."""
+    app = run("01_publisher_notifications.py")
+    text = text_of(app)
+    assert UNMATCHED_TITLE in text
+    assert "stays in the Jira queue" in text
+    assert DEFAULT_JIRA_QUEUE_URL in [element.proto.url for element in app.get("link_button")]
+
+
+def test_the_jira_queue_link_follows_the_deployments_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STEWARDS_JIRA_QUEUE_URL", "https://jira.test/queues/5")
+    config.get_settings.cache_clear()
+    app = run("01_publisher_notifications.py")
+    assert not app.exception, [e.value for e in app.exception]
+    assert "https://jira.test/queues/5" in [e.proto.url for e in app.get("link_button")]
 
 
 def test_the_notebooks_page_links_each_notebook_to_colab() -> None:
