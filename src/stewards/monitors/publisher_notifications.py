@@ -9,6 +9,7 @@ import json
 import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
+from typing import Any
 from urllib.parse import quote
 
 import pandas as pd
@@ -453,10 +454,13 @@ def apply_edits(
     date_contacted: date | None,
     notes: str | None,
     today: date,
+    outcomes: list[Any] | None = None,
 ) -> tuple[PublisherNotificationBody | None, list[str]]:
     """The full PATCH body with the form's five fields applied, or the reasons it is invalid.
 
-    Every other field is copied from `row`, because the API overwrites every column.
+    `outcomes`, when given, replaces the row's stored outcomes (built and checked by
+    `notification_outcomes.build_outcomes`); None leaves them as stored. Every other field
+    is copied from `row`, because the API overwrites every column.
     """
     errors: list[str] = []
     contact = _clean(contact)
@@ -474,16 +478,16 @@ def apply_edits(
     if errors:
         return None, errors
 
-    body = row.to_body().model_copy(
-        update={
-            "status": status,
-            "stakeholder": _clean(stakeholder),
-            "contact": contact,
-            "date_contacted": date_contacted,
-            "notes": notes,
-        }
-    )
-    return body, []
+    update: dict[str, Any] = {
+        "status": status,
+        "stakeholder": _clean(stakeholder),
+        "contact": contact,
+        "date_contacted": date_contacted,
+        "notes": notes,
+    }
+    if outcomes is not None:
+        update["outcomes"] = outcomes
+    return row.to_body().model_copy(update=update), []
 
 
 # --- sidebar ------------------------------------------------------------------------------

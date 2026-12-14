@@ -87,6 +87,9 @@ On every active row, the job also brings each problem it recognises up to date:
   raised for the publisher, goes back to **In progress** if it has a date contacted and to
   **Open** if not. Its resolved problems are then treated as on that status.
 
+The job never reads or changes a row's **outcomes**, which stewards record when they close a
+row; every write sends them back exactly as stored.
+
 Problems the job does not recognise are kept exactly as stored, and count as still open.
 That covers problems for a monitor the rules do not read, and anything with no feed or
 dataset to identify it by. The job never changes the stakeholder, contact or date-contacted

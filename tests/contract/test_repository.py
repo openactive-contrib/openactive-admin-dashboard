@@ -32,6 +32,7 @@ from stewards.api.models import (
     GrowthDataset,
     IncidentPage,
     MetricMeasurement,
+    PublisherNotification,
     PublisherNotificationBody,
     PublisherNotificationPage,
     SiteMappingPage,
@@ -984,7 +985,36 @@ def test_save_sends_the_evidence_back_untouched(client: StewardsClient) -> None:
     assert sent["problems"] == row.problems_raw
     assert sent["monitors"] == list(row.monitors)
     assert sent["status"] == "in_progress"
+    assert sent["outcomes"] is None  # none stored on this row: sent back as null
     assert saved.status == "in_progress"
+
+
+@respx.mock
+def test_save_sends_the_outcomes_and_reads_them_back(client: StewardsClient) -> None:
+    payload = load_sample("publisher_notification_row")
+    outcomes = [
+        {
+            "incident_key": "single_feed_stall:feed:f1",
+            "monitor_id": "single_feed_stall",
+            "resolution": "fixed",
+            "recorded_on": "2026-12-14",
+            "metrics": [
+                {"metric": "failing_feeds_recovered", "before": 1, "after": 0, "value": 1}
+            ],
+        }
+    ]
+    stored = {**payload, "data": {**payload["data"], "outcomes": outcomes}}
+    route = respx.patch(f"{NOTIFICATIONS}/{payload['data']['id']}").mock(
+        return_value=httpx.Response(200, json=stored)
+    )
+    row = PublisherNotification.model_validate(payload["data"])
+    body = row.to_body().model_copy(update={"outcomes": outcomes})
+
+    saved = _update_publisher_notification(body, client=client)
+
+    assert json.loads(route.calls[0].request.content)["outcomes"] == outcomes
+    assert saved.outcomes[0].metrics[0].value == 1
+    assert saved.outcomes_raw == outcomes
 
 
 @respx.mock

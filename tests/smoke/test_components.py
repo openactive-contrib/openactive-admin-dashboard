@@ -1391,6 +1391,77 @@ def test_a_failed_save_says_so_and_does_not_confirm() -> None:
     assert "pn_saved" not in app.session_state
 
 
+# --- recording outcomes ---------------------------------------------------------------------
+
+
+def _outcomes_script(resolve: bool) -> None:
+    from datetime import date
+
+    import streamlit as st
+
+    from fixture_loader import load_sample
+    from stewards.api import repository
+    from stewards.api.models import PublisherNotificationBody, PublisherNotificationPage
+    from stewards.components.publisher_notifications_page import render_edit_form
+
+    row = PublisherNotificationPage.model_validate(
+        load_sample("publisher_notifications_page1")
+    ).data[0]
+
+    def save(body: PublisherNotificationBody) -> object:
+        st.session_state["saved_body"] = body.to_payload()
+        return row
+
+    # AppTest cannot type into a data editor, so the steward's edits are applied here.
+    def filled(data: object, **kwargs: object) -> object:
+        frame = data.copy()  # type: ignore[attr-defined]
+        frame["Resolution"] = "Fixed"
+        failing = frame["Metric"] == "Failing feeds recovered"
+        frame.loc[failing, "After"] = 0.0
+        return frame
+
+    original_save, original_editor = repository.update_publisher_notification, st.data_editor
+    repository.update_publisher_notification = save  # type: ignore[assignment]
+    if resolve:
+        st.data_editor = filled  # type: ignore[assignment]
+    try:
+        render_edit_form(row, date(2026, 10, 13))
+    finally:
+        repository.update_publisher_notification = original_save
+        st.data_editor = original_editor  # type: ignore[assignment]
+
+
+def _shows_outcomes(app: object) -> bool:
+    return any(m.value == "**Outcomes**" for m in app.markdown)  # type: ignore[attr-defined]
+
+
+def test_an_open_row_with_nothing_resolved_offers_no_outcomes() -> None:
+    app = run(_outcomes_script, False)
+    assert not _shows_outcomes(app)
+
+
+def test_closing_without_a_resolution_is_refused_and_not_sent() -> None:
+    app = run(_outcomes_script, False)
+    _field(app.selectbox, "Status").set_value("closed").run()
+    assert _shows_outcomes(app)
+    app.button[0].click().run()
+
+    assert any("choose a resolution" in e.value for e in app.error)
+    assert "saved_body" not in app.session_state
+
+
+def test_closing_with_resolutions_saves_the_row_and_its_outcomes_together() -> None:
+    app = run(_outcomes_script, True)
+    _field(app.selectbox, "Status").set_value("closed").run()
+    app.button[0].click().run()
+
+    sent = app.session_state["saved_body"]
+    assert sent["status"] == "closed"
+    assert [o["resolution"] for o in sent["outcomes"]] == ["fixed", "fixed"]
+    assert [m["value"] for o in sent["outcomes"] for m in o["metrics"]] == [1.0, 1.0]
+    assert sent["problems"]  # the evidence went back with the edit
+
+
 # --- deleting a notification ----------------------------------------------------------------
 
 

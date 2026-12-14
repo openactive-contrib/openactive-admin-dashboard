@@ -873,6 +873,61 @@ class NotificationProblem(ApiModel):
         )
 
 
+class OutcomeMetricValue(NullTolerantModel):
+    """One measured result of the outreach: a figure before and after, and what was recovered.
+
+    `metric` names an entry of `monitors.notification_outcomes.OUTCOME_METRICS`. `value` is
+    worked out by the dashboard from the metric's direction, so it is never typed and is
+    positive when things improved.
+    """
+
+    metric: str = ""
+    before: float | None = None
+    after: float | None = None
+    value: float | None = None
+
+
+class NotificationOutcome(NullTolerantModel):
+    """What came of one problem on a row, recorded by a steward. Keyed by `incident_key`, and
+    kept beside `problems` rather than in them, so it outlives the problem: the daily job
+    rewrites an open problem every day and removes a resolved one once the publisher is told.
+    """
+
+    incident_key: str = ""
+    monitor_id: str = ""
+    rule_id: str | None = None
+    resolution: str = ""
+    #: Copied from the problem, so days to fix and "fixed after contact" can still be worked
+    #: out once the problem has left the row.
+    resolved_on: date | None = None
+    recorded_on: date | None = None
+    note: str | None = None
+    metrics: tuple[OutcomeMetricValue, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_metric_objects(cls, payload: Any) -> Any:
+        if not isinstance(payload, dict):
+            return payload
+        metrics = payload.get("metrics")
+        if isinstance(metrics, list):
+            return {**payload, "metrics": [item for item in metrics if isinstance(item, dict)]}
+        return {key: value for key, value in payload.items() if key != "metrics"}
+
+
+def _valid_outcomes(raw: Any) -> list[NotificationOutcome]:
+    """Every entry of `outcomes` that parses; anything else is skipped, never fatal."""
+    outcomes: list[NotificationOutcome] = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            outcomes.append(NotificationOutcome.model_validate(item))
+        except ValueError:
+            continue
+    return outcomes
+
+
 def _decode_problems(raw: Any) -> Any:
     """`problems` as JSON data: decoded if it arrived as a string, None if that fails."""
     if isinstance(raw, str):
@@ -905,6 +960,13 @@ class PublisherNotification(ApiModel):
     #: API overwrites every column on PATCH and the evidence must survive a status change.
     problems_raw: Any = None
 
+    #: What came of the outreach, one entry per problem, recorded by a steward. Unlike
+    #: `problems` it is the stewards' alone: the daily job sends it back untouched.
+    outcomes: tuple[NotificationOutcome, ...] = ()
+    #: `outcomes` exactly as the API sent it, sent back on every PATCH for the same reason as
+    #: `problems_raw`. A steward's save replaces it; nothing else does.
+    outcomes_raw: Any = None
+
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -920,20 +982,24 @@ class PublisherNotification(ApiModel):
     @model_validator(mode="before")
     @classmethod
     def _tolerate_nulls_and_problems(cls, payload: Any) -> Any:
-        """Nulls fall back to defaults, and `problems` never takes the page down.
+        """Nulls fall back to defaults, and `problems` and `outcomes` never take the page down.
 
         A null, a JSON string, or anything that is not a list of objects leaves the row
-        with no parsed problems rather than failing the whole list.
+        with no parsed problems rather than failing the whole list. An outcome that does not
+        parse is skipped, and kept in `outcomes_raw`.
         """
         if not isinstance(payload, dict):
             return payload
         raw = _decode_problems(payload.get("problems"))
         listed = raw if isinstance(raw, list) else []
         items = [item for item in listed if isinstance(item, dict)]
+        outcomes_raw = _decode_problems(payload.get("outcomes"))
         return {
             **{key: value for key, value in payload.items() if value is not None},
             "problems": items,
             "problems_raw": raw,
+            "outcomes": _valid_outcomes(outcomes_raw),
+            "outcomes_raw": outcomes_raw,
         }
 
     def to_body(self) -> PublisherNotificationBody:
@@ -952,6 +1018,7 @@ class PublisherNotification(ApiModel):
             date_contacted=self.date_contacted,
             notes=self.notes,
             problems=self.problems_raw,
+            outcomes=self.outcomes_raw,
         )
 
 
@@ -1000,9 +1067,11 @@ class PublisherNotificationBody(ApiModel):
     date_contacted: date | None = None
     notes: str | None = None
     problems: Any = None
+    outcomes: Any = None
 
     def to_payload(self) -> dict[str, Any]:
-        """JSON-ready: dates as ISO strings, tuples as lists, `problems` untouched."""
+        """JSON-ready: dates as ISO strings, tuples as lists, `problems` and `outcomes`
+        untouched."""
         return self.model_dump(mode="json")
 
 
