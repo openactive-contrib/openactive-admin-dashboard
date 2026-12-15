@@ -1391,6 +1391,86 @@ def test_a_failed_save_says_so_and_does_not_confirm() -> None:
     assert "pn_saved" not in app.session_state
 
 
+# --- the publisher's reply ------------------------------------------------------------------
+
+
+def _reply_script(sample: str, index: int) -> None:
+    from fixture_loader import load_sample
+    from stewards.api.models import PublisherNotificationPage
+    from stewards.components.publisher_notifications_page import render_reply
+
+    page = PublisherNotificationPage.model_validate(load_sample(sample))
+    render_reply(page.data[index])
+
+
+def test_the_reply_block_shows_what_the_publisher_said() -> None:
+    app = run(_reply_script, "publisher_notifications_page1", 0)
+
+    caption = app.caption[0].value
+    assert "Reply: Need help" in caption
+    assert "Acknowledged: Yes" in caption
+    assert "Fix by: 2026-10-20" in caption
+    assert "Ticket: OAT-9" in caption
+    # 09:14 UTC in October is 10:14 in London, and the page says UK time everywhere else.
+    assert "Replied: 2026-10-11 10:14" in caption
+    assert "We need help working out why." in app.get("text")[0].value
+    # Any other form answer is shown as it arrived, question and all.
+    answers = app.dataframe[0].value
+    assert answers.iloc[0].tolist() == [
+        "Anything else we should know?",
+        "Our developer is away until the 19th.",
+    ]
+    link = app.main.get("link_button")[0]
+    assert link.proto.url == "https://theodi.atlassian.net/browse/OAT-9"
+
+
+def test_a_row_nobody_answered_says_so_and_links_nowhere() -> None:
+    app = run(_reply_script, "publisher_notifications_page1", 1)
+
+    assert "No reply yet" in app.caption[0].value
+    assert not app.dataframe
+    assert not app.main.get("link_button")
+
+
+def test_a_reply_with_no_further_answers_draws_no_empty_table() -> None:
+    """The steady state, not an edge case: the API's `Jira:Questions` allowlist is empty,
+    so every reply arrives with `response_answers` empty until a sixth question is added
+    to the form and allowed through. An empty Question/Answer table would be on screen for
+    every reply."""
+    app = run(_reply_script, "publisher_notifications_page2", 0)
+
+    assert "Fixed" in app.caption[0].value  # the reply itself still renders
+    assert not app.dataframe
+
+
+def _detail_script(sample: str, index: int) -> None:
+    from datetime import date
+
+    from fixture_loader import load_sample
+    from stewards.api.models import PublisherNotificationPage
+    from stewards.components.publisher_notifications_page import render_detail
+
+    page = PublisherNotificationPage.model_validate(load_sample(sample))
+    render_detail(page.data[index], date(2026, 10, 13))
+
+
+def test_the_pop_up_warns_when_the_reply_came_from_another_organisation() -> None:
+    app = run(_detail_script, "publisher_notifications_page2", 0)
+
+    warnings = [w.value for w in app.warning]
+    assert "The reply came from Example Software Ltd, not Dummy Pools" in warnings
+    # The reply is read out in full under the steward's own fields, not instead of them.
+    assert any("Reply: Fixed" in c.value for c in app.caption)
+    assert _field(app.text_input, "Responsible")
+
+
+def test_the_pop_up_of_a_row_with_no_reply_carries_no_reply_warning() -> None:
+    app = run(_detail_script, "publisher_notifications_page1", 1)
+
+    assert not any("came from" in w.value for w in app.warning)
+    assert any("No reply yet" in c.value for c in app.caption)
+
+
 # --- deleting a notification ----------------------------------------------------------------
 
 

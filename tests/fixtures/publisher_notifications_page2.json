@@ -17,7 +17,16 @@
             "updated_at": "2026-09-25T14:00:00Z",
             "typical_opportunities": 640,
             "opportunity_share": 0.0011,
-            "provider": "openactive.io"
+            "provider": "openactive.io",
+            "jira_key": "OAT-3",
+            "jira_url": "https://theodi.atlassian.net/browse/OAT-3",
+            "acknowledged": true,
+            "response_status": "fixed",
+            "fix_by": "2026-09-24",
+            "response_details": "Fixed the feed on the 24th.",
+            "response_organisation": "Example Software Ltd",
+            "responded_at": "2026-09-24T16:40:00Z",
+            "response_answers": {}
         }
     ],
     "meta": {

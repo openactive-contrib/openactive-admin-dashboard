@@ -917,6 +917,25 @@ class PublisherNotification(ApiModel):
     opportunity_share: float | None = None
     provider: str | None = None
 
+    #: The publisher's own reply, written only by the Jira webhook behind
+    #: `POST /admin/publisher-notifications/replies`. Read-only here: none of them is on
+    #: `PublisherNotificationBody`, so a steward's save can never erase a reply and a reply
+    #: can never touch the steward's columns. All None until they answer; `responded_at` is
+    #: the field that says a reply exists, matching the API's own `responded` counter.
+    jira_key: str | None = None
+    jira_url: str | None = None
+    acknowledged: bool | None = None
+    response_status: str | None = None
+    fix_by: date | None = None
+    response_details: str | None = None
+    response_organisation: str | None = None
+    responded_at: datetime | None = None
+
+    #: Answers to any other form question, as `{label: text}`. Display only: nothing
+    #: filters or counts on it, and the values stay untyped so a reworded form question
+    #: cannot fail the whole list.
+    response_answers: dict[str, Any] = Field(default_factory=dict)
+
     @model_validator(mode="before")
     @classmethod
     def _tolerate_nulls_and_problems(cls, payload: Any) -> Any:
@@ -975,7 +994,18 @@ class PublisherNotificationSummary(ApiModel):
     in_progress: int | None = None
     resolved: int | None = None
     closed: int | None = None
+    excluded: int | None = None
     never_contacted: int | None = None
+
+    #: The reply counters, deliberately not scoped alike. `responded` counts every
+    #: publisher who has ever answered, whatever state their row is in now, because it
+    #: measures how well the emails land. `awaiting_response` (contacted, no reply) and
+    #: `need_help` (replied asking for help) count only Open and In progress rows, because
+    #: they are queues to act on and a closed row is nobody's queue.
+    responded: int | None = None
+    awaiting_response: int | None = None
+    need_help: int | None = None
+
     alerts: int | None = None
 
 

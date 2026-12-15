@@ -29,6 +29,11 @@ from stewards.monitors.transforms import EMPTY
 #: A contacted row needs chasing once the last contact is strictly older than this.
 FOLLOW_UP_DAYS = 5
 
+#: A contacted row with no reply at all escalates once the contact is older than this.
+#: Beside `FOLLOW_UP_DAYS` rather than in `thresholds.py`, which owns how a figure is
+#: displayed, not when a row needs a steward.
+REPLY_DUE_DAYS = 10
+
 OPEN_STATUS = "open"
 IN_PROGRESS_STATUS = "in_progress"
 #: Set by the daily job on an Open or In progress row once every problem on it has cleared
@@ -105,24 +110,59 @@ NEVER_CONTACTED = "Never contacted"
 FOLLOW_UP = "Follow up"
 PAST_THRESHOLD = "Past threshold"
 TELL_PUBLISHER = "Tell publisher"
+NO_REPLY = "No reply"
+NEEDS_HELP = "Needs help"
+FIX_OVERDUE = "Fix overdue"
 
 
 def _alerts(row: PublisherNotification, today: date) -> list[tuple[str, str]]:
-    """Every alert on the row today, as (short name, full reason). Empty means no alert."""
+    """Every alert on the row today, as (short name, full reason). Empty means no alert.
+
+    This rule is mirrored by the API's `alerts` counter, which the overview's "Past contact
+    threshold" KPI reads — see `Services/Admin/PublisherNotificationsQuery.cs` in
+    openactive-monitor-api. The two must change together or the KPI and the table disagree.
+    """
     if not is_active(row):
         return []
     alerts: list[tuple[str, str]] = []
     # A Resolved row is waiting to be closed, not to be contacted.
     if status_token(row) in WORKING_STATUSES:
-        if row.date_contacted is None:
-            alerts.append((NEVER_CONTACTED, "Never contacted"))
-        elif (days_since := (today - row.date_contacted).days) > FOLLOW_UP_DAYS:
-            alerts.append((FOLLOW_UP, f"No follow-up for {days_since} days"))
+        alerts.extend(_contact_alerts(row, today))
+        alerts.extend(_reply_alerts(row, today))
     for problem in row.problems:
         if (reason := problem_alert(problem)) is not None:
             alerts.append((PAST_THRESHOLD, reason))
         elif (reason := resolution_alert(problem, row)) is not None:
             alerts.append((TELL_PUBLISHER, reason))
+    return alerts
+
+
+def _contact_alerts(row: PublisherNotification, today: date) -> list[tuple[str, str]]:
+    """The one contact alert the row has earned, if any.
+
+    Escalating rather than cumulative: a publisher who has not answered in more than
+    `REPLY_DUE_DAYS` is past chasing, so that row raises "No reply" instead of "Follow up"
+    rather than both. A promised fix date still ahead holds the chase back entirely: we are
+    waiting on them by agreement, and chasing before the date is noise.
+    """
+    if row.date_contacted is None:
+        return [(NEVER_CONTACTED, "Never contacted")]
+    days_since = (today - row.date_contacted).days
+    if not has_reply(row) and days_since > REPLY_DUE_DAYS:
+        return [(NO_REPLY, f"No reply {days_since} days after contact")]
+    if days_since > FOLLOW_UP_DAYS and not promised_fix_ahead(row, today):
+        return [(FOLLOW_UP, f"No follow-up for {days_since} days")]
+    return []
+
+
+def _reply_alerts(row: PublisherNotification, today: date) -> list[tuple[str, str]]:
+    """What the publisher's own answer asks of a steward."""
+    alerts: list[tuple[str, str]] = []
+    if (reason := help_reason(row)) is not None:
+        alerts.append((NEEDS_HELP, reason))
+    if (late := promised_fix_overdue(row, today)) is not None:
+        fix_by = row.fix_by.isoformat() if row.fix_by else ""
+        alerts.append((FIX_OVERDUE, f"Promised a fix by {fix_by}, {late} days ago"))
     return alerts
 
 
@@ -165,6 +205,9 @@ RESPONSIBLE = "Responsible"
 
 #: What the API's `provider` (the host publishing the publisher's catalogue) is called.
 PLATFORM = "Platform"
+
+#: What the publisher's own answer is called on the page.
+REPLY = "Reply"
 
 #: Short names for the catalogue hosts `provider` holds. A host missing here shows as is.
 PLATFORM_NAMES: dict[str, str] = {
@@ -209,6 +252,15 @@ COLUMN_SPECS: tuple[Col, ...] = (
     Col("status", "Status", ColKind.STATUS),
     Col("stakeholder", RESPONSIBLE, ColKind.TEXT),
     Col("date_contacted", "Last contacted", ColKind.DATE),
+    Col(
+        "reply",
+        REPLY,
+        ColKind.STATUS,
+        help=(
+            "What the publisher said on the reply form. Red when the reply came from "
+            "another organisation, whatever it says. Select the row to read it"
+        ),
+    ),
     Col("created_at", "Created", ColKind.TEXT, help="When the row was created, UK time"),
     Col(
         "problems",
@@ -283,6 +335,7 @@ def apply_filters(
     status: str = "",
     stakeholder: str = "",
     platform: str = "",
+    reply: str = "",
     show_closed: bool = False,
 ) -> list[PublisherNotification]:
     """The rows the steward asked for. An empty filter means "any"."""
@@ -298,7 +351,17 @@ def apply_filters(
         label = platform_label(row.provider) if row.provider else ""
         if platform and label != platform:
             continue
-        haystack = " ".join((row.publisher_name, row.publisher_id, row.contact or "", label))
+        if not matches_reply(row, reply):
+            continue
+        haystack = " ".join(
+            (
+                row.publisher_name,
+                row.publisher_id,
+                row.contact or "",
+                label,
+                row.response_organisation or "",
+            )
+        )
         haystack = haystack.lower()
         if needle and needle not in haystack:
             continue
@@ -316,6 +379,246 @@ def created_text(value: datetime | None) -> str:
         return EMPTY
     aware = value if value.tzinfo else value.replace(tzinfo=UTC)
     return aware.astimezone(UK).strftime("%Y-%m-%d %H:%M")
+
+
+# --- the publisher's reply ------------------------------------------------------------------
+#
+# Read-only here: the Jira webhook writes these columns and a steward's save sends none of
+# them. `responded_at` is what says a reply exists, which is the API's own test for its
+# `responded` counter, so the page and that figure cannot disagree.
+
+FIXED_STATUS = "fixed"
+FIXING_STATUS = "fixing"
+NEED_HELP_STATUS = "need_help"
+NOT_AN_ISSUE_STATUS = "not_an_issue"
+
+#: The four states the reply form offers, in the order the filter lists them.
+RESPONSE_STATUSES: tuple[str, ...] = (
+    FIXED_STATUS,
+    FIXING_STATUS,
+    NEED_HELP_STATUS,
+    NOT_AN_ISSUE_STATUS,
+)
+
+#: The key the API files an answer under when the publisher picked a "Response status" it
+#: could not match to one of the four. Its presence is the only positive marker that a
+#: reply was answered but unreadable: a null `response_status` on its own also covers the
+#: publisher who simply left the dropdown blank, which needs nobody.
+#:
+#: A literal shared with the API, written at `JiraReplyParser.cs:166` in
+#: openactive-monitor-api, with nothing enforcing agreement. Change it there and the
+#: "Needs help" alert below silently stops firing for these replies.
+UNREADABLE_STATUS_KEY = "Response status"
+
+#: A reply whose dropdown value the API did not recognise: they answered, but not with one
+#: of the four states. The form can be reworded without a release, so this is expected.
+REPLIED = "Replied"
+
+#: Added to the Reply cell when the organisation on the reply is not the publisher's.
+OTHER_ORGANISATION = "other organisation"
+
+#: Dropped before two organisation names are compared: legal and structural words that
+#: differ between what a publisher types on the form and what the catalogue calls them.
+_ORG_NOISE = frozenset(
+    {
+        "the",
+        "and",
+        "ltd",
+        "limited",
+        "plc",
+        "llp",
+        "cic",
+        "cio",
+        "co",
+        "company",
+        "group",
+        "holdings",
+        "trust",
+        "uk",
+    }
+)
+
+_ORG_SPLIT = re.compile(r"[^a-z0-9]+")
+
+
+def has_reply(row: PublisherNotification) -> bool:
+    """The publisher has answered this notification."""
+    return row.responded_at is not None
+
+
+def reply_unreadable(row: PublisherNotification) -> bool:
+    """They chose a response status the API could not match to one of the four states."""
+    return has_reply(row) and UNREADABLE_STATUS_KEY in row.response_answers
+
+
+def help_reason(row: PublisherNotification) -> str | None:
+    """Why this reply needs a steward, or None.
+
+    Two cases, because a publisher who asked for help in words the form no longer offers
+    has asked just as plainly as one who ticked the box. Without the second, a renamed
+    dropdown option drops them out of every queue: counted as responded, so not awaiting a
+    reply, and not `need_help` either.
+    """
+    if row.response_status == NEED_HELP_STATUS:
+        return "The publisher asked for help"
+    if reply_unreadable(row):
+        answer = str(row.response_answers[UNREADABLE_STATUS_KEY])
+        return f"The publisher answered with a status we could not read: {answer}"
+    return None
+
+
+#: Replies that are a promise of work: these, and only these, hold a chase back.
+_WORKING_ON_IT = frozenset({FIXED_STATUS, FIXING_STATUS})
+
+
+def promised_fix_ahead(row: PublisherNotification, today: date) -> bool:
+    """They are working on it, have given a date, and the date has not arrived.
+
+    Only a promise counts. A publisher who asked for help and happened to give a date has
+    promised nothing — they are waiting on us — so a chase is still owed. Today counts as
+    ahead: the date has not gone by until it has.
+    """
+    if row.response_status not in _WORKING_ON_IT or row.fix_by is None:
+        return False
+    return row.fix_by >= today
+
+
+def promised_fix_overdue(row: PublisherNotification, today: date) -> int | None:
+    """Days since a promised fix date went by, or None.
+
+    Only a promise is overdue. A row whose reply says `fixed` carries the date they say
+    they fixed it on, which is meant to be in the past and is not a thing to chase.
+    """
+    if row.response_status != FIXING_STATUS or row.fix_by is None:
+        return None
+    days = (today - row.fix_by).days
+    return days if days > 0 else None
+
+
+def _org_words(name: str) -> frozenset[str]:
+    """An organisation name as comparable words: lower case, no punctuation, no legal
+    suffix. `&` is read as "and", which is then dropped with the rest of the noise."""
+    cleaned = name.casefold().replace("&", " and ")
+    return frozenset(
+        word for word in _ORG_SPLIT.split(cleaned) if word and word not in _ORG_NOISE
+    )
+
+
+def organisation_mismatch(row: PublisherNotification) -> str | None:
+    """Why this reply looks like it came from somewhere else, or None.
+
+    The form asks the publisher to type their organisation. A name that is nothing like
+    the one we hold usually means the email reached someone at a different organisation —
+    their software supplier, say, rather than the publisher. One name being the other plus
+    a legal suffix is the same organisation, so only a real difference is reported.
+    """
+    organisation = (row.response_organisation or "").strip()
+    publisher = (row.publisher_name or "").strip()
+    if not organisation or not publisher:
+        return None
+    theirs, ours = _org_words(organisation), _org_words(publisher)
+    if not theirs or not ours or theirs <= ours or ours <= theirs:
+        return None
+    return f"The reply came from {organisation}, not {publisher}"
+
+
+def reply_state(row: PublisherNotification) -> str:
+    """What the publisher said, as the table and the pop-up both name it."""
+    return status_label(row.response_status) if row.response_status else REPLIED
+
+
+def reply_label(row: PublisherNotification) -> str:
+    """The Reply cell; em dash for a publisher who has not answered."""
+    if not has_reply(row):
+        return EMPTY
+    if organisation_mismatch(row) is None:
+        return reply_state(row)
+    return f"{reply_state(row)} · {OTHER_ORGANISATION}"
+
+
+def reply_tone(row: PublisherNotification) -> Tone | None:
+    """The Reply cell's colour, or None for a row with no reply, which is left unshaded
+    like every other blank cell.
+
+    A reply from another organisation is red whatever it says: the publisher themselves
+    may never have seen the email, and that is a steward's problem to fix.
+    """
+    if not has_reply(row):
+        return None
+    if organisation_mismatch(row) is not None:
+        return Tone.RED
+    return status_tone(row.response_status) if row.response_status else Tone.GREY
+
+
+def reply_facts(row: PublisherNotification) -> tuple[tuple[str, str], ...]:
+    """The reply's figures for the pop-up, as (label, value).
+
+    Empty when nobody has answered. A question the form did not fill is left out rather
+    than shown blank, and the promised date is named for what it is: a date already met
+    once they say the problem is fixed, a promise while they are still working on it.
+    """
+    if not has_reply(row):
+        return ()
+    facts: list[tuple[str, str]] = [(REPLY, reply_state(row))]
+    if row.acknowledged is not None:
+        facts.append(("Acknowledged", "Yes" if row.acknowledged else "No"))
+    if row.fix_by is not None:
+        fix_label = "Fixed on" if row.response_status == "fixed" else "Fix by"
+        facts.append((fix_label, row.fix_by.isoformat()))
+    if row.response_organisation:
+        facts.append(("Organisation", row.response_organisation))
+    facts.append(("Replied", created_text(row.responded_at)))
+    if row.jira_key:
+        facts.append(("Ticket", row.jira_key))
+    return tuple(facts)
+
+
+ANSWER_COLUMNS: tuple[str, ...] = ("Question", "Answer")
+
+
+def reply_answer_frame(row: PublisherNotification) -> pd.DataFrame:
+    """Any further answers on the form, one line each.
+
+    Display only. The form can gain a question without a release, so both sides are shown
+    as they arrived rather than mapped onto anything this build knows.
+    """
+    lines = [
+        {"Question": str(question), "Answer": str(answer)}
+        for question, answer in row.response_answers.items()
+    ]
+    return pd.DataFrame(lines, columns=list(ANSWER_COLUMNS))
+
+
+#: The reply filter's choices, in the order the dropdown lists them. The first two are
+#: states of the conversation rather than of the reply, and the last is the mismatch above.
+REPLY_ANY = "replied"
+REPLY_NONE = "no_reply"
+REPLY_OTHER_ORGANISATION = "other_organisation"
+
+REPLY_FILTERS: tuple[tuple[str, str], ...] = (
+    (REPLY_ANY, "Any reply"),
+    (REPLY_NONE, "No reply"),
+    *((status, status_label(status)) for status in RESPONSE_STATUSES),
+    (REPLY_OTHER_ORGANISATION, "Other organisation"),
+)
+
+
+def reply_filter_label(token: str) -> str:
+    """The dropdown's text for a reply filter token; "Any" for the empty choice."""
+    return dict(REPLY_FILTERS).get(token, "Any")
+
+
+def matches_reply(row: PublisherNotification, token: str) -> bool:
+    """Whether the row matches the reply filter. An empty token means "any"."""
+    if not token:
+        return True
+    if token == REPLY_ANY:
+        return has_reply(row)
+    if token == REPLY_NONE:
+        return not has_reply(row)
+    if token == REPLY_OTHER_ORGANISATION:
+        return organisation_mismatch(row) is not None
+    return has_reply(row) and row.response_status == token
 
 
 def problems_json(row: PublisherNotification) -> str | None:
@@ -350,6 +653,7 @@ def to_dataframe(rows: Sequence[PublisherNotification], today: date) -> pd.DataF
             "Status": status_label(row.status) if row.status else EMPTY,
             RESPONSIBLE: row.stakeholder or EMPTY,
             "Last contacted": _date_text(row.date_contacted),
+            REPLY: reply_label(row),
             "Created": created_text(row.created_at),
             "Problems (JSON)": problems_json(row),
         }
@@ -370,6 +674,7 @@ def tone_frame(rows: Sequence[PublisherNotification], today: date) -> pd.DataFra
                 else days_tone(row.oldest_days_open, OLDEST_TONE_DAYS).value
             ),
             "Status": status_tone(row.status).value,
+            REPLY: tone.value if (tone := reply_tone(row)) else "",
         }
         for row in rows
     ]
@@ -388,6 +693,23 @@ def summary_stats(summary: PublisherNotificationSummary) -> tuple[tuple[str, str
         ("resolved", _count(summary.resolved), Tone.GREEN),
         ("never contacted", _count(summary.never_contacted), Tone.GREY),
         ("closed", _count(summary.closed), Tone.GREEN),
+        ("excluded", _count(summary.excluded), Tone.GREY),
+    )
+
+
+def reply_stats(summary: PublisherNotificationSummary) -> tuple[tuple[str, str, Tone], ...]:
+    """The reply counters, which the page draws as a row of their own.
+
+    They are deliberately not scoped alike, so they do not belong beside the statuses:
+    `responded` counts every publisher who has ever answered, whatever state their row is
+    in now, because it measures how well the emails land. The other two count only Open
+    and In progress rows, because they are queues to act on. `responded` is therefore a
+    measurement rather than a state, and carries no colour.
+    """
+    return (
+        ("responded", _count(summary.responded), Tone.GREY),
+        ("awaiting response", _count(summary.awaiting_response), Tone.AMBER),
+        ("need help", _count(summary.need_help), Tone.RED),
     )
 
 
