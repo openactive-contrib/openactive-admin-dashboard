@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date
+from typing import Any
 
 import streamlit as st
 
@@ -18,6 +19,7 @@ from stewards.components.loading import loading
 from stewards.components.row_dialog import render_row_dialog
 from stewards.components.surface import DANGER_PREFIX, card
 from stewards.config import get_settings
+from stewards.monitors import notification_outcomes as oc
 from stewards.monitors import publisher_notifications as pn
 from stewards.monitors.email_draft import draft_publisher_email
 from stewards.monitors.thresholds import Tone, status_label
@@ -68,6 +70,7 @@ def render_publisher_notifications_page() -> None:
         st.success(flash, icon=":material/check_circle:")
     _render_blurb()
     _render_kpis(summary.data)
+    _render_impact(listing.data, today)
     rows = _render_filters(list(listing.data))
     ordered = pn.sort_rows(rows, today)
     position = _render_table(ordered, today)
@@ -130,6 +133,19 @@ def _render_stat_row(stats: Sequence[tuple[str, str, Tone]], group: str, width: 
     for index, (label, value, tone) in enumerate(stats):
         with columns[index], card(f"kpi_notifications_{group}_{index}"):
             layout.tone_metric(label, value, tone, slug=f"notifications{group}{index}")
+
+
+def _render_impact(rows: Sequence[PublisherNotification], today: date) -> None:
+    stats = oc.impact_stats(rows, today)
+    for index, (column, (label, value)) in enumerate(
+        zip(st.columns(len(stats)), stats, strict=True)
+    ):
+        with column, card(f"kpi_impact_{index}"):
+            layout.tone_metric(label, value, None, slug=f"impact{index}")
+    st.caption(
+        f"Recovered over the last {oc.IMPACT_WINDOW_DAYS} days, from the outcomes stewards "
+        "record on fixed and partly fixed problems."
+    )
 
 
 def _render_filters(rows: list[PublisherNotification]) -> list[PublisherNotification]:
@@ -243,6 +259,7 @@ def render_detail(row: PublisherNotification, today: date) -> None:
         else:
             st.dataframe(problems, hide_index=True, width="stretch")
         render_edit_fields(row, today)
+        render_outcome_fields(row)
         draft = draft_publisher_email(row, today, form_url=get_settings().response_form_url)
         render_editable_draft(draft, key=draft_key(row))
 
@@ -273,8 +290,9 @@ def _prefix(row: PublisherNotification) -> str:
 
 
 def render_edit_form(row: PublisherNotification, today: date) -> None:
-    """The edit fields with Save under them."""
+    """The edit fields and outcomes with Save under them."""
     render_edit_fields(row, today)
+    render_outcome_fields(row)
     render_save_button(row, today)
 
 
@@ -306,6 +324,65 @@ def render_edit_fields(row: PublisherNotification, today: date) -> None:
     st.text_area("Notes", value=row.notes or "", max_chars=pn.NOTES_MAX, key=f"{prefix}_notes")
 
 
+def _outcome_lines_key(prefix: str) -> str:
+    """Where the outcome editor's current lines are kept for Save, which is drawn later."""
+    return f"{prefix}_outcome_lines"
+
+
+def render_outcome_fields(row: PublisherNotification) -> None:
+    """What came of each problem. Shown on closing, once a problem has resolved, or when
+    outcomes are already recorded; the lines are kept in session state for Save."""
+    prefix = _prefix(row)
+    status = st.session_state.get(f"{prefix}_status", row.status) or ""
+    if not oc.show_outcomes(row, status):
+        st.session_state.pop(_outcome_lines_key(prefix), None)
+        return
+
+    st.markdown("**Outcomes**")
+    st.caption(
+        "Record what came of each problem. Every problem needs a resolution when the row "
+        "is closed or excluded, and a resolved problem needs one once the publisher has "
+        "been told. Figures are optional: enter the after figure to record a metric. The "
+        "before figure starts as the last figure seen."
+    )
+    contacted = st.session_state.get(f"{prefix}_date", row.date_contacted)
+    required = oc.required_keys(
+        row, status=status, date_contacted=contacted if isinstance(contacted, date) else None
+    )
+    labels = [target.label for target in oc.targets(row)]
+    needed = [target.label for target in oc.targets(row) if target.key in required]
+    if needed:
+        st.caption("Needs a resolution: " + "; ".join(needed))
+    with st.expander("Where to read the figures"):
+        st.markdown(oc.metric_help())
+    edited = st.data_editor(
+        oc.editor_frame(row),
+        key=f"{prefix}_outcomes",
+        num_rows="dynamic",
+        hide_index=True,
+        width="stretch",
+        disabled=[oc.RECOVERED],
+        column_config={
+            oc.PROBLEM: st.column_config.SelectboxColumn(
+                oc.PROBLEM, options=labels, required=True, width="large"
+            ),
+            oc.RESOLUTION: st.column_config.SelectboxColumn(
+                oc.RESOLUTION, options=list(oc.RESOLUTION_OPTIONS)
+            ),
+            oc.METRIC: st.column_config.SelectboxColumn(
+                oc.METRIC, options=list(oc.METRIC_OPTIONS), width="medium"
+            ),
+            oc.BEFORE: st.column_config.NumberColumn(oc.BEFORE, min_value=0),
+            oc.AFTER: st.column_config.NumberColumn(oc.AFTER, min_value=0),
+            oc.RECOVERED: st.column_config.NumberColumn(
+                oc.RECOVERED, help="Worked out from before and after when you save."
+            ),
+            oc.NOTE: st.column_config.TextColumn(oc.NOTE, max_chars=500),
+        },
+    )
+    st.session_state[_outcome_lines_key(prefix)] = edited.to_dict("records")
+
+
 def render_save_button(row: PublisherNotification, today: date) -> None:
     """Save the edit fields and save the whole row back."""
     if not st.button("Save", type="primary", key=f"pn_save_{row.id}", width=SAVE_WIDTH):
@@ -316,17 +393,26 @@ def render_save_button(row: PublisherNotification, today: date) -> None:
     # `date_input` can in principle return a range; this one is a single date or empty.
     picked = state.get(f"{prefix}_date", row.date_contacted)
     contacted = picked if isinstance(picked, date) else None
+    status = state.get(f"{prefix}_status", row.status) or ""
+    outcomes: list[Any] | None = None
+    outcome_errors: list[str] = []
+    lines = state.get(_outcome_lines_key(prefix))
+    if lines is not None:
+        outcomes, outcome_errors = oc.build_outcomes(
+            row, lines, status=status, date_contacted=contacted, today=today
+        )
     body, errors = pn.apply_edits(
         row,
-        status=state.get(f"{prefix}_status", row.status) or "",
+        status=status,
         stakeholder=state.get(f"{prefix}_stakeholder", row.stakeholder or ""),
         contact=state.get(f"{prefix}_contact", row.contact or ""),
         date_contacted=contacted,
         notes=state.get(f"{prefix}_notes", row.notes or ""),
         today=today,
+        outcomes=outcomes,
     )
-    if body is None:
-        for error in errors:
+    if body is None or outcome_errors:
+        for error in [*errors, *outcome_errors]:
             st.error(error)
         return
 

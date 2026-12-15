@@ -88,7 +88,64 @@ or **Tell publisher**. Select the row to see the full reasons. Closed and Exclud
    status to **Excluded** instead of Closed. For example, the platform says the publisher is
    being offboarded, but the dataset stays in the catalogue and keeps showing as stalled.
 
-Saving changes only those five fields; the problems on the row are kept exactly as they were.
+Saving changes only those five fields and the outcomes below; the problems on the row are kept
+exactly as they were.
+
+## Recording outcomes
+
+Outcomes record what came of the outreach, so the stewards team can show its impact. They
+appear under **Outcomes** in the pop-up when you set a row to **Closed** or **Excluded**, once
+a problem on the row has resolved, and on any row that already has outcomes. They are saved
+with the row by the same **Save**.
+
+Each problem gets a **resolution**:
+
+| Resolution | Use it when |
+|---|---|
+| Fixed | The problem is gone and the publisher fixed it |
+| Partly fixed | It improved but is not cleared |
+| Not fixed | It is still there when you close the row |
+| Won't fix | The publisher will not fix it, or the dataset is being offboarded |
+| False positive | It was never a real problem: a monitor artefact, a seasonal drop or an intended change |
+| No response | The publisher never replied |
+
+A resolution is required for every problem when you close or exclude a row. On an Excluded
+row, a problem left blank is saved as **Won't fix**. A resolved problem also needs one once
+you save a date contacted on or after the day it resolved, because the daily job then removes
+it from the row. The pop-up lists the problems that still need one.
+
+Figures are optional. Each problem gets a line for every metric that applies to it, with the
+**Before** figure filled in from the last figures the job saw. You can change it. Type the
+**After** figure to record a metric; a line without one is not saved. **Recovered** is worked
+out for you when you save.
+
+| Metric | For | Before and after |
+|---|---|---|
+| Failing feeds recovered | Feed ingestion errors, dataset-wide and single-feed stalls | Feeds failing or stalled when raised, and still failing now. A recovered feed is no longer listed on the error or stall pages |
+| Future opportunities recovered | The same, and future session declines | Future opportunities in the feed or dataset at the low point and now, from the Feed quality or Future session decline pages |
+| Orphan items recovered | Orphaned children | Orphaned child items when raised and now |
+| Missing parents recovered | Orphaned children | Missing parent items when raised and now |
+
+Add a line with the **+** under the table to record something more, or delete one you don't
+need. One problem takes one resolution and each metric once.
+
+The cards under the status counts add up **Recovered** for each metric over the last 90 days,
+counting outcomes resolved as Fixed or Partly fixed.
+
+Outcomes are stored as JSON in the row's `outcomes` column, one entry per problem keyed by its
+incident key. An outcome stays on the row after the job removes its problem. New metrics are
+added in `src/stewards/monitors/notification_outcomes.py` (`OUTCOME_METRICS`); the API and
+the table need no change. To total a metric in BigQuery:
+
+```sql
+SELECT JSON_VALUE(m, '$.metric') AS metric,
+       SUM(CAST(JSON_VALUE(m, '$.value') AS FLOAT64)) AS recovered
+FROM `openactive-monitor.openactive_analytics.publisher_notifications`,
+     UNNEST(JSON_QUERY_ARRAY(outcomes)) AS o,
+     UNNEST(JSON_QUERY_ARRAY(o, '$.metrics')) AS m
+WHERE JSON_VALUE(o, '$.resolution') IN ('fixed', 'partly_fixed')
+GROUP BY metric
+```
 
 ## Excluded rows
 
@@ -107,6 +164,6 @@ anything still open on the next run.
 
 ## Deleting
 
-**Delete row** (red, beside **Save**) removes the row and its problems and notes permanently,
+**Delete row** (red, beside **Save**) removes the row and its problems, notes and outcomes permanently,
 after you confirm inside the pop-up. Prefer **Closed** for a row that is finished: it keeps
 the history. Don't delete an **Excluded** row, because the exclusion goes with it.

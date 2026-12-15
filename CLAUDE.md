@@ -205,6 +205,9 @@ src/stewards/
   monitors/publisher_notifications.py
                              the notification list: alert rule, table, filters, KPIs,
                              edit validation, sidebar pill
+  monitors/notification_outcomes.py
+                             what came of the outreach: resolutions, the metric
+                             catalogue (`OUTCOME_METRICS`), the form's lines, impact
   monitors/trend.py          30-snapshot series
   monitors/email_draft.py    the publisher email drafts (one incident, or one publisher)
   monitors/ecosystem.py      the ecosystem growth series -> monthly table and chart
@@ -257,7 +260,10 @@ tests/
    and DELETE its rows, and nothing else, and the daily job (`stewards.outreach`) may POST and
    PATCH them. `client.patch` and `client.delete` exist for it alone. PATCH overwrites every
    column, so a save always starts from `PublisherNotification.to_body()` and changes only the
-   form's five fields; `problems` goes back exactly as read. Every write clears the list's
+   form's five fields and `outcomes`; `problems` goes back exactly as read. `outcomes` (what
+   came of the outreach, one entry per problem, `monitors/notification_outcomes.py`) is the
+   stewards' alone: the job sends it back exactly as read, and a new metric is one
+   `OUTCOME_METRICS` entry with no API change. Every write clears the list's
    30-second cache. There is no create in the app; only the job creates rows, and it never
    changes stakeholder, contact or date contacted. Its only status changes are setting an
    Open or In progress row to Resolved once every problem on it has cleared, and setting a

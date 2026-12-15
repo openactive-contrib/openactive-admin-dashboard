@@ -7,6 +7,7 @@ registry entry rather than an edit to the shared incident model.
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
 
 import pytest
@@ -21,6 +22,7 @@ from stewards.api.models import (
     Incident,
     MetricMeasurement,
     MetricSnapshotPage,
+    NotificationOutcome,
     NotificationProblem,
     OrphanedChildrenDetail,
     OrphanKind,
@@ -299,7 +301,64 @@ def test_the_save_body_carries_every_field_and_the_evidence_untouched() -> None:
         "date_contacted",
         "notes",
         "problems",
+        "outcomes",
     }
+
+
+OUTCOME = {
+    "incident_key": "dataset_orphaned_children:dataset:https://example.org/ds",
+    "monitor_id": "dataset_orphaned_children",
+    "resolution": "fixed",
+    "recorded_on": "2026-12-01",
+    "metrics": [
+        {"metric": "orphan_items_recovered", "before": 1500, "after": 100, "value": 1400}
+    ],
+}
+
+
+def test_outcomes_parse_and_go_back_exactly_as_read() -> None:
+    raw = [{**OUTCOME, "unknown_to_us": 1}]
+    row = notification(outcomes=raw)
+
+    assert [o.resolution for o in row.outcomes] == ["fixed"]
+    assert row.outcomes[0].metrics[0].value == 1400
+    assert row.to_body().to_payload()["outcomes"] == raw
+
+
+def test_outcomes_sent_as_a_json_string_are_decoded() -> None:
+    row = notification(outcomes=json.dumps([OUTCOME]))
+    assert row.outcomes[0].recorded_on == date(2026, 12, 1)
+
+
+def test_a_row_without_outcomes_has_none_and_sends_null() -> None:
+    row = notification(outcomes=None)
+    assert row.outcomes == ()
+    assert row.to_body().to_payload()["outcomes"] is None
+
+
+def test_malformed_outcomes_are_skipped_not_fatal() -> None:
+    bad_figure = {**OUTCOME, "recorded_on": "not a date"}
+    stray_metric = {**OUTCOME, "metrics": ["stray", {"metric": "orphan_items_recovered"}]}
+    row = notification(outcomes=[bad_figure, stray_metric, "stray", 7])
+
+    assert len(row.outcomes) == 1
+    assert [m.metric for m in row.outcomes[0].metrics] == ["orphan_items_recovered"]
+    assert row.outcomes_raw == [bad_figure, stray_metric, "stray", 7]
+
+
+def test_outcome_metrics_that_are_not_a_list_read_as_none() -> None:
+    row = notification(outcomes=[{**OUTCOME, "metrics": "oops"}])
+    assert row.outcomes[0].metrics == ()
+
+
+def test_an_outcome_that_is_not_an_object_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        NotificationOutcome.model_validate("fixed")
+
+
+def test_outcomes_that_are_not_a_list_read_as_none() -> None:
+    row = notification(outcomes={"not": "a list"})
+    assert row.outcomes == ()
 
 
 def test_the_read_only_profile_parses_and_is_never_saved() -> None:

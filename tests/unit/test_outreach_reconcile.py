@@ -254,6 +254,27 @@ def test_an_in_progress_row_marks_a_closed_problem_resolved_and_keeps_it() -> No
     assert action.body.status == "resolved"
 
 
+def test_the_job_sends_the_stewards_outcomes_back_untouched() -> None:
+    outcomes = [
+        {
+            "incident_key": STALL_KEY,
+            "resolution": "fixed",
+            "metrics": [{"metric": "failing_feeds_recovered", "before": 1, "after": 0}],
+            "unknown_to_us": True,
+        }
+    ]
+    working = row(
+        status="in_progress",
+        problems=[stored(STALL)],
+        dataset_url=ALPHA_URL,
+        outcomes=outcomes,
+    )
+    action = only(plan_for(snap(), working))
+    assert isinstance(action, Update)
+    assert action.body.status == "resolved"
+    assert action.body.outcomes == outcomes
+
+
 def test_an_already_all_resolved_in_progress_row_is_set_resolved_without_rewriting() -> None:
     marked = {**stored(STALL), "resolved_on": "2026-10-01"}
     working = row(

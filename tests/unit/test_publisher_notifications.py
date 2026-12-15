@@ -548,6 +548,21 @@ def test_edit_keeps_every_field_the_form_does_not_show() -> None:
     assert body.publisher_id == "dummy-leisure"
 
 
+def test_edit_keeps_the_stored_outcomes_unless_given_new_ones() -> None:
+    stored = [{"incident_key": "dataset_stall:dataset:https://a", "resolution": "fixed"}]
+    original = row(outcomes=stored)
+
+    kept, _ = edit(original, status="in_progress")
+    assert kept is not None
+    assert kept.outcomes == stored
+
+    replaced = [{"incident_key": "dataset_stall:dataset:https://a", "resolution": "not_fixed"}]
+    body, _ = edit(original, status="closed", outcomes=replaced)
+    assert body is not None
+    assert body.outcomes == replaced
+    assert body.status == "closed"
+
+
 def test_blank_boxes_are_saved_as_null() -> None:
     body, _ = edit(stakeholder="   ", contact="", notes=None)
     assert body is not None
