@@ -27,10 +27,12 @@ from stewards.api.models import (
     ActivityDistrict,
     ActivityDistrictPage,
     AnalyticsSummary,
+    CatalogRequestPage,
     CoverageResponse,
     CoverageSnapshot,
     CustomPropertyFeed,
     CustomPropertyResponse,
+    DataQualitySummaryResponse,
     EcosystemGrowthResponse,
     FeedQualityResponse,
     FeedQualitySummary,
@@ -517,6 +519,35 @@ def _fetch_ecosystem_growth(
     if len(response.data) < response.meta.total:
         log.warning(
             "Fetched %d of %d ecosystem growth periods", len(response.data), response.meta.total
+        )
+    return response
+
+
+def _fetch_data_quality_summary(
+    client: StewardsClient | None = None,
+) -> DataQualitySummaryResponse:
+    """Estate-wide data quality figures. Current state only, so no `as_of`."""
+    client = client or get_client()
+    endpoint = endpoints.data_quality_summary(client.style)
+    return _parse(
+        DataQualitySummaryResponse, client.get(endpoint.path, endpoint.params), endpoint.path
+    )
+
+
+def _fetch_catalog_requests(client: StewardsClient | None = None) -> CatalogRequestPage:
+    """Every dataset addition request in the API's one-year lookback, in one page.
+
+    The repository sees a handful a month, so a page of 1,000 covers it. A response
+    that says otherwise is logged rather than silently trimmed.
+    """
+    client = client or get_client()
+    endpoint = endpoints.catalog_requests(client.style)
+    response = _parse(
+        CatalogRequestPage, client.get(endpoint.path, endpoint.params), endpoint.path
+    )
+    if len(response.data) < response.meta.total:
+        log.warning(
+            "Fetched %d of %d catalog requests", len(response.data), response.meta.total
         )
     return response
 

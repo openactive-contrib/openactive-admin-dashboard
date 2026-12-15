@@ -58,8 +58,10 @@ back as "not available".
 | `summary` | `/admin/summary` | the estate counts, and one row per monitor behind the critical-error measure |
 | `analytics_summary` | `/summary` on the public surface | the national figures, including the facility count |
 | `ecosystem_growth` | `/admin/ecosystem-growth-trend` | the month's `datasets_crawled` |
+| `data_quality` | `/admin/data-quality/summary` | required-properties completeness (item-weighted and per feed) and accessibility support completeness |
+| `github` | `/admin/catalog-requests` | requests opened in the six months to the month's end (CM1) and in the month, the mean days from opened to merged over the six months (CM2), and the API's own summary counts and medians |
 
-Three things in that table are decisions rather than transcription.
+Four things in that table are decisions rather than transcription.
 
 **Completeness is stored twice**, `_weighted` and `_unweighted`. The quality endpoint
 averages its own summary unweighted — one feed, one vote — while the measurement asks for a
@@ -76,6 +78,12 @@ settled, and keeping one would settle it by accident.
 
 **The three monitor counts are stored one per monitor**, not summed, so the critical-error
 measure can be redefined without losing the months already captured.
+
+**CM1 and CM2 are worked out from the request list**, not taken from the API summary, which
+covers all time. The window is the six whole months ending with the captured month. CM2
+runs from when a request was opened to when it was merged, because the API records no
+approval time. A window with no merges stores null, not zero. The API returns up to 1,000
+requests in one page; the run logs a warning if there are more.
 
 ## The crawl figure is the odd one
 
@@ -104,9 +112,11 @@ month would be refused on day 2, and a month captured in part on day 1 could nev
 completed. Sending only what is missing means day 2 fills the gap, and a month already
 complete writes nothing and exits cleanly.
 
-It runs at **08:00 UTC**, not UK time: every admin response is output-cached until 07:00 UTC,
-so an earlier run would record the previous day's figures. The hour of margin should not move
-with the clocks.
+It is queued for **08:00 UTC**, not UK time: every admin response is output-cached until
+07:00 UTC, so an earlier run would record the previous day's figures. The hour of margin
+should not move with the clocks. GitHub starts scheduled runs late, often by several hours
+and sometimes not at all, which is why there are five days of retries; a late start does no
+harm, as the cache only matters before 07:00.
 
 ## When it fails
 
@@ -118,11 +128,37 @@ gap. It also fails when the period is not the first of a month, or is a month th
 ended — a mistyped period would be permanent, because there is **no update or delete route**.
 A period captured wrongly has to be corrected in BigQuery.
 
+**A stale read counts as a failed read.** If a source's snapshot date is more than **2 days**
+before the run, the overnight batch has stopped and the endpoint is still serving old
+figures. Storing them would record them as the month's for good, so that source's rows are
+left out, the summary lists it as "stale, snapshot from …", and the run fails. The next day
+tries again; once the batch recovers, the gap is filled. The limit is
+`MAX_SNAPSHOT_AGE_DAYS` in `src/stewards/metrics/__main__.py`. The public `/summary` (CM9)
+is not judged, as it updates on its own slower schedule.
+
+If the batch is still down on the 5th, the month stays incomplete. Once it is fixed, run the
+workflow by hand with the period set to that month.
+
 A refusal naming every measurement sent is not a failure: it is what a second run looks like
 once the month has landed.
 
 Each run writes a summary to the workflow run page, listing every measurement captured and
 every read that failed.
+
+## The Slack summary
+
+The run that completes a month posts its KPI summary to Slack: every tracked measure, its
+change from the month before, and a link to the KPI page. It reads the month back from the
+store, so the message shows what the page shows.
+
+It posts only when that run wrote something, every read answered and every write landed.
+So a partial month is never announced, and the later scheduled days, which write nothing,
+do not post it again. A dry run never posts.
+
+The webhook is the `SLACK_WEBHOOK_URL` secret, and `DASHBOARD_URL` sets the link (it
+defaults to the production dashboard). Without the webhook the post is skipped and the
+capture still succeeds. If Slack rejects the post, the month is still stored; the run fails
+and says so under **Slack**, without logging the webhook.
 
 ## Running it by hand
 

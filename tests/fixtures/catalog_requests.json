@@ -1,0 +1,53 @@
+{
+  "data": [
+    {
+      "number": 41,
+      "created_at": "2026-11-12T09:00:00Z",
+      "status": "open",
+      "first_contact_hours": null,
+      "completed_at": null,
+      "completion_hours": null
+    },
+    {
+      "number": 40,
+      "created_at": "2026-10-02T09:00:00Z",
+      "status": "merged",
+      "first_contact_hours": 5.0,
+      "completed_at": "2026-10-04T09:00:00Z",
+      "completion_hours": 48.0
+    },
+    {
+      "number": 39,
+      "created_at": "2026-07-01T09:00:00Z",
+      "status": "merged",
+      "first_contact_hours": 30.0,
+      "completed_at": "2026-07-05T09:00:00Z",
+      "completion_hours": 96.0
+    },
+    {
+      "number": 38,
+      "created_at": "2026-03-01T09:00:00Z",
+      "status": "closed",
+      "first_contact_hours": 10.0,
+      "completed_at": "2026-03-02T09:00:00Z",
+      "completion_hours": 24.0
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "open": 1,
+    "merged": 2,
+    "closed": 1,
+    "awaiting_first_contact": 1,
+    "median_first_contact_hours": 10.0,
+    "median_merge_hours": 72.0,
+    "median_close_hours": 24.0
+  },
+  "meta": {
+    "snapshot_date": "2026-12-01",
+    "generated_at": "2026-12-01T07:10:00Z",
+    "total": 4,
+    "page": 1,
+    "page_size": 1000
+  }
+}

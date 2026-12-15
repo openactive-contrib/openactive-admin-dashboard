@@ -26,10 +26,8 @@ def row(period, source, field, value, denominator=None):
 
 
 ROWS = [
-    row(NOV, "schema_compliance", "feeds_no_missing_required", 362, 382),
-    row(NOV, "schema_compliance", "feeds_checked", 382),
-    row(OCT, "schema_compliance", "feeds_no_missing_required", 340, 380),
-    row(OCT, "schema_compliance", "feeds_checked", 380),
+    row(NOV, "data_quality", "required_properties_completeness", 94.7644),
+    row(OCT, "data_quality", "required_properties_completeness", 89.4737),
     row(NOV, "summary", "feeds", 446),
 ]
 
@@ -46,6 +44,8 @@ def test_formatting():
     assert report.fmt_change(5.29, Unit.PERCENT) == "+5.3 pts"
     assert report.fmt_change(-12, Unit.COUNT) == "-12"
     assert report.fmt_change(None, Unit.COUNT) == "-"
+    assert report.fmt_value(3.04, Unit.DAYS) == "3.0 days"
+    assert report.fmt_change(-1.25, Unit.DAYS) == "-1.2 days"
 
 
 def test_markdown_has_both_tables_and_the_waiting_list(results):

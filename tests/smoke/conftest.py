@@ -103,6 +103,9 @@ def smoke_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[respx.MockRouter]:
         mock.get(f"{BASE}/ecosystem/growth").mock(
             return_value=httpx.Response(200, json=load_sample("ecosystem_growth"))
         )
+        mock.get(f"{BASE}/metric-snapshots").mock(
+            return_value=httpx.Response(200, json=load_sample("metric_snapshots"))
+        )
         notifications = f"{BASE}/publisher-notifications"
         mock.get(notifications, params={"page": "1"}).mock(
             return_value=httpx.Response(200, json=load_sample("publisher_notifications_page1"))

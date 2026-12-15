@@ -14,6 +14,9 @@ import pytest
 import respx
 from streamlit.testing.v1 import AppTest
 
+from stewards import config
+from stewards.components.publisher_notifications_page import UNMATCHED_TITLE
+from stewards.config import DEFAULT_JIRA_QUEUE_URL
 from stewards.monitors.publisher_notifications import PUBLISHER_LINK_TEXT
 
 VIEWS_DIR = Path(__file__).resolve().parents[2] / "src" / "stewards" / "views"
@@ -22,6 +25,7 @@ PAGES = [
     "00_overview.py",
     "01_publisher_notifications.py",
     "05_ecosystem_growth.py",
+    "06_kpis.py",
     "10_dataset_stalls.py",
     "11_single_feed_stalls.py",
     "12_feed_ingestion_errors.py",
@@ -100,7 +104,12 @@ BATCH_PAGES = [
     name
     for name in PAGES
     if name
-    not in {"01_publisher_notifications.py", "05_ecosystem_growth.py", "90_notebooks.py"}
+    not in {
+        "01_publisher_notifications.py",
+        "05_ecosystem_growth.py",
+        "06_kpis.py",
+        "90_notebooks.py",
+    }
 ]
 
 
@@ -593,6 +602,66 @@ def test_notification_list_filters_by_platform() -> None:
     assert list(app.dataframe[0].value["Platform"]) == ["Bookteq"]
 
 
+def test_the_notification_table_says_what_the_publisher_replied() -> None:
+    app = run("01_publisher_notifications.py")
+    frame = app.dataframe[0].value
+    # Dummy Leisure answered asking for help; nobody has heard from Dummy Sports Trust.
+    assert list(frame["Reply"]) == ["Need help", "—"]
+    assert list(frame.columns).index("Reply") == list(frame.columns).index("Last contacted") + 1
+
+
+def test_the_reply_counters_are_a_row_of_their_own_with_their_scope_stated() -> None:
+    text = text_of(run("01_publisher_notifications.py"))
+    # The summary fixture: responded 2, awaiting response 0, need help 1, excluded 0.
+    assert "RESPONDED" in text
+    assert "AWAITING RESPONSE" in text
+    assert "NEED HELP" in text
+    assert "EXCLUDED" in text
+    # Awaiting response leaves out a row nobody has contacted, so the caption says so.
+    assert "contacted with no reply yet" in text
+
+
+@pytest.mark.parametrize(
+    ("token", "expected"),
+    [("need_help", ["Need help"]), ("no_reply", ["—"]), ("fixed", [])],
+)
+def test_the_notification_list_filters_by_reply(token: str, expected: list[str]) -> None:
+    app = run("01_publisher_notifications.py")
+    app.selectbox(key="pn_reply").set_value(token).run()
+    assert not app.exception, [e.value for e in app.exception]
+    shown = list(app.dataframe[0].value["Reply"]) if app.dataframe else []
+    assert shown == expected
+
+
+def test_a_reply_from_another_organisation_is_marked_in_the_table() -> None:
+    app = run("01_publisher_notifications.py")
+    app.toggle(key="pn_show_closed").set_value(True).run()
+    app.selectbox(key="pn_reply").set_value("other_organisation").run()
+    assert not app.exception, [e.value for e in app.exception]
+    # Dummy Pools' reply came from Example Software Ltd.
+    assert list(app.dataframe[0].value["Reply"]) == ["Fixed · other organisation"]
+
+
+def test_the_list_says_where_a_reply_that_matched_no_row_went() -> None:
+    """The one thing the page cannot show. A reply the API could not match to a row is
+    refused and never stored, so the panel has to explain the gap in words."""
+    app = run("01_publisher_notifications.py")
+    text = text_of(app)
+    assert UNMATCHED_TITLE in text
+    assert "stays in the Jira queue" in text
+    assert DEFAULT_JIRA_QUEUE_URL in [element.proto.url for element in app.get("link_button")]
+
+
+def test_the_jira_queue_link_follows_the_deployments_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STEWARDS_JIRA_QUEUE_URL", "https://jira.test/queues/5")
+    config.get_settings.cache_clear()
+    app = run("01_publisher_notifications.py")
+    assert not app.exception, [e.value for e in app.exception]
+    assert "https://jira.test/queues/5" in [e.proto.url for e in app.get("link_button")]
+
+
 def test_the_notebooks_page_links_each_notebook_to_colab() -> None:
     from stewards.notebooks import load_manifest
 
@@ -768,3 +837,15 @@ def test_the_growth_chart_follows_the_series_picker() -> None:
 def test_the_overview_has_no_growth_card() -> None:
     text = text_of(run("00_overview.py"))
     assert "Growth" not in text
+
+
+KPI_PAGE = "06_kpis.py"
+
+
+def test_kpi_page_states_its_snapshot_and_offers_downloads() -> None:
+    app = run(KPI_PAGE)
+    text = text_of(app)
+    assert "Snapshot 2026-12-01" in text
+    assert "daily batch" in text
+    assert [tab.label for tab in app.tabs] == ["KPIs", "Critical measures"]
+    assert any("measures not tracked yet" in e.label for e in app.expander)

@@ -311,3 +311,24 @@ def metric_snapshots(
     if end is not None:
         params["to"] = end.isoformat()
     return Endpoint(root, {**params, "page": page, "page_size": page_size})
+
+
+# --- data quality and GitHub ------------------------------------------------------------
+#
+# Current state only, no `as_of`: the monthly capture is their one caller.
+
+
+def data_quality_summary(style: Style) -> Endpoint:
+    """Estate-wide data quality headline figures (KPI6)."""
+    root = (
+        f"{ADMIN_ROOT}/data-quality/summary"
+        if style is Style.ADMIN
+        else "/data-quality/summary"
+    )
+    return Endpoint(root)
+
+
+def catalog_requests(style: Style, *, page: int = 1, page_size: int = 1000) -> Endpoint:
+    """Dataset addition pull requests on the data catalog, newest first (CM1, CM2)."""
+    root = f"{ADMIN_ROOT}/catalog-requests" if style is Style.ADMIN else "/catalog-requests"
+    return Endpoint(root, {"page": page, "page_size": page_size})

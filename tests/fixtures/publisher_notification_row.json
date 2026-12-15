@@ -46,7 +46,18 @@
         "updated_at": "2026-10-13T10:02:00Z",
         "typical_opportunities": 12500,
         "opportunity_share": 0.021,
-        "provider": "opendata.leisurecloud.live"
+        "provider": "opendata.leisurecloud.live",
+        "jira_key": "OAT-9",
+        "jira_url": "https://theodi.atlassian.net/browse/OAT-9",
+        "acknowledged": true,
+        "response_status": "need_help",
+        "fix_by": "2026-10-20",
+        "response_details": "We can see the feed has stopped. We need help working out why.",
+        "response_organisation": "Dummy Leisure Trust",
+        "responded_at": "2026-10-11T09:14:02Z",
+        "response_answers": {
+            "Anything else we should know?": "Our developer is away until the 19th."
+        }
     },
     "meta": {
         "snapshot_date": "2026-10-13",
