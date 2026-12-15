@@ -150,10 +150,15 @@ def view_captions(result: Result) -> tuple[str, ...]:
     return () if spec is None else (spec.own_scope, spec.other_scope)
 
 
-def comparison_help(result: Result) -> str | None:
-    """The tooltip on the card's figure. The same on both views: it explains the pair."""
+def figure_help(result: Result) -> str | None:
+    """The tooltip on the card's figure: what this number counts.
+
+    A measure that can be counted another way explains the pair instead, the same on both
+    views. Every other card shows its own definition, so each figure explains itself
+    rather than leaving its name to do the work.
+    """
     spec = COMPARISONS.get(result.measure.ref)
-    return spec.explain if spec is not None else None
+    return spec.explain if spec is not None else result.measure.note
 
 
 def measure_for(ref: str) -> Measure:
@@ -226,8 +231,8 @@ def target_text(result: Result) -> str:
 def footer_text(result: Result) -> str:
     snap = result.snapshot_date
     if snap is None:
-        return "Not updated yet"
-    return f"Updated {snap.day} {snap:%b %Y}"
+        return "Not recorded yet"
+    return f"Recorded {snap.day} {snap:%b %Y} · does not change"
 
 
 def not_tracked_frame(results: Sequence[Result]) -> pd.DataFrame:

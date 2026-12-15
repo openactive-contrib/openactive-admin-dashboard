@@ -119,10 +119,10 @@ summary, and the month is still captured. `metrics/backfill.py` recovers
 `datasets_crawled`, the one measure with history behind it; it has no workflow and is run by hand on the rare month the capture misses.
 `docs/metrics-capture-job.md` is the full account.
 
-The sidebar's **Ecosystem** section (between Overview and Availability) holds pages about the
+The sidebar's **Ecosystem** section (between Overview and "Is data arriving?") holds pages about the
 ecosystem as a whole rather than faults in it. They are **not monitors**: no registry entry, no
 overview card and no count pill, so `nav.build_navigation` lists them itself. Its one page today
-is Growth (`views/05_ecosystem_growth.py`, `components/ecosystem_page.py` over the
+is Ecosystem over time (`views/05_ecosystem_growth.py`, `components/ecosystem_page.py` over the
 Streamlit-free `monitors/ecosystem.py`), which reads `/admin/ecosystem-growth-trend?as_of=`
 (`repository.fetch_ecosystem_growth`): one row per calendar month, the current one flagged
 `in_progress`, with no `/summary` entry. It draws one line chart whose series a multiselect

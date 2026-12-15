@@ -135,9 +135,9 @@ def render_summary_chart(monitor: Monitor, rows: Sequence[ComplianceRow]) -> Non
     """How well the fleet covers each key field. It stands where the trend chart would, for
     the reason the quality page gives: there is no history behind this snapshot."""
     render_chart(
-        "Key field completeness",
-        "Mean completeness of each key recommended field across the feeds that reported it, "
-        "shaded on the same scale as the field columns below.",
+        "Key fields filled in",
+        "How many feeds fill in each key recommended field, out of those that reported it. "
+        "Shaded on the same scale as the field columns below.",
         schema_compliance.key_field_chart(
             rows,
             theme.FOREGROUND,

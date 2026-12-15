@@ -267,7 +267,7 @@ def test_the_tone_frame_lines_up_with_the_table(
     tones = quality.tone_frame(MONITOR, shown)
     assert tones.shape == frame.shape
     assert set(tones["Publisher"]) == {""}
-    assert transforms.rag_columns(MONITOR) == ["Status", "Score", "Completeness"]
+    assert transforms.rag_columns(MONITOR) == ["Status", "Score", "Recommended fields"]
 
 
 # --- filtering ----------------------------------------------------------------------------

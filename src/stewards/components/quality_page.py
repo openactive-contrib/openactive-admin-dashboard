@@ -90,8 +90,9 @@ def render_summary_charts(monitor: Monitor, summary: FeedQualitySummary) -> None
             ),
         ),
         (
-            "Recommended field completeness",
-            "Mean coverage of each recommended field across the feeds that reported it.",
+            "Recommended fields filled in",
+            "How many feeds fill in each recommended field, out of those that were "
+            "assessed. Every feed counts once, however busy it is.",
             quality.completeness_chart(
                 summary,
                 theme.FOREGROUND,

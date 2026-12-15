@@ -561,11 +561,11 @@ def test_overview_kpis_match_the_notification_list() -> None:
     past_at = markdown.index("PAST CONTACT THRESHOLD")
     assert markdown[open_at + 1 : open_at + 3] == [
         ":red[2]",
-        "open rows on the notification list",
+        "open rows on the notification list · updates straight away",
     ]
     assert markdown[past_at + 1 : past_at + 3] == [
         ":red[2]",
-        "notification list rows needing attention",
+        "rows needing attention · updates straight away",
     ]
 
 
@@ -792,7 +792,7 @@ GROWTH_PAGE = "05_ecosystem_growth.py"
 def test_the_growth_page_states_its_snapshot() -> None:
     text = text_of(run(GROWTH_PAGE))
     assert "ECOSYSTEM" in text
-    assert "Growth" in text
+    assert "Ecosystem over time" in text
     assert "Snapshot 2026-11-13" in text
     assert "daily batch" in text
     assert "Actions available: none" in text

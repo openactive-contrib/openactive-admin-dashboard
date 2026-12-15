@@ -25,10 +25,18 @@ from stewards.monitors.tile_viz import Facts, Gauge, Sparkline, TileViz
 
 
 class Group(StrEnum):
+    """The sidebar section a monitor sits in, named as the question it answers.
+
+    Someone scanning the sidebar is looking for a question, not a description of how the
+    data is built, so the label is the question itself. `crumb` puts it at the top of
+    every page in the section.
+    """
+
     OVERVIEW = "Overview"
-    AVAILABILITY = "Availability"
-    CONTENT = "Content"
-    COVERAGE = "Coverage & quality"
+    AVAILABILITY = "Is data arriving?"
+    CONTENT = "Is the data sound?"
+    QUALITY = "Is the data good?"
+    COVERAGE = "What do we cover?"
 
 
 class Source(StrEnum):
@@ -253,7 +261,8 @@ class Monitor:
 
     @property
     def crumb(self) -> str:
-        return f"{self.group.value} monitor"
+        """The breadcrumb above the page title: the section's question, as written."""
+        return self.group.value
 
     @property
     def meta_chips(self) -> tuple[str, ...]:
@@ -595,7 +604,7 @@ DATASET_FUTURE_DECLINE = Monitor(
 FEED_QUALITY = Monitor(
     id="feed_quality",
     name="Feed data quality",
-    group=Group.COVERAGE,
+    group=Group.QUALITY,
     severity=Severity.MEDIUM,
     # Not an incident list: the batch assesses every feed in the fleet each night and
     # reports the assessment, not a fault that has been open for N days.
@@ -629,9 +638,11 @@ FEED_QUALITY = Monitor(
         ),
         Col(
             "completeness_percent",
-            "Completeness",
+            "Recommended fields",
             ColKind.PERCENT,
-            help="Mean coverage of the recommended fields this assessment reported",
+            help="How many of the recommended fields this feed fills in. Every feed "
+            "counts once here. KPI4 on the KPIs page measures the same thing but gives "
+            "busier feeds more weight, so the two figures differ",
         ),
         Col("future_items", "Future items", ColKind.NUMBER),
         Col(
@@ -782,7 +793,7 @@ ACTIVITY_COVERAGE = Monitor(
 SCHEMA_COMPLIANCE = Monitor(
     id="schema_compliance",
     name="Schema compliance",
-    group=Group.COVERAGE,
+    group=Group.QUALITY,
     # A failing feed breaks the standard, which is worth a steward's attention, but it is a
     # snapshot rather than a fault that ages, so it is not a contact queue.
     severity=Severity.MEDIUM,
@@ -827,7 +838,8 @@ SCHEMA_COMPLIANCE = Monitor(
             "mean_key_completeness",
             "Key fields",
             ColKind.PERCENT,
-            help="Mean completeness of the key recommended fields",
+            help="How many of the key recommended fields this feed fills in, out of the "
+            "ones it reported. Every feed counts once here, however busy it is",
         ),
         Col("completeness.location", "Location", ColKind.PERCENT),
         Col("completeness.start_date", "Start date", ColKind.PERCENT),
@@ -902,9 +914,9 @@ MONITOR_REGISTRY: tuple[Monitor, ...] = (
     DATASET_ORPHANED_CHILDREN,
     DATASET_FUTURE_DECLINE,
     FEED_QUALITY,
+    SCHEMA_COMPLIANCE,
     ACTIVE_PLACES_COVERAGE,
     ACTIVITY_COVERAGE,
-    SCHEMA_COMPLIANCE,
 )
 
 _BY_ID: Mapping[str, Monitor] = {m.id: m for m in MONITOR_REGISTRY}

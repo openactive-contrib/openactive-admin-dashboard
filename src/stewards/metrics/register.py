@@ -102,7 +102,7 @@ MEASURES: tuple[Measure, ...] = (
     ),
     Measure(
         "KPI4",
-        "Completeness of key properties",
+        "Key fields filled in",
         Kind.KPI,
         Unit.PERCENT,
         Status.TRACKED,
@@ -110,7 +110,11 @@ MEASURES: tuple[Measure, ...] = (
         Combine.MEAN,
         target=90.0,
         baseline="73% (to restate as 46.6%)",
-        note="Mean of the nine key fields, each weighted by future opportunities.",
+        note=(
+            "An average across the nine key fields, with busier feeds counting for more. "
+            "The Feed data quality page measures the same thing but counts every feed "
+            "once, so the two figures differ."
+        ),
     ),
     _not_tracked(
         "KPI5",
@@ -121,7 +125,7 @@ MEASURES: tuple[Measure, ...] = (
     ),
     Measure(
         "KPI6",
-        "Feeds adhering to the standard",
+        "Required fields filled in",
         Kind.KPI,
         Unit.PERCENT,
         Status.TRACKED,
@@ -129,8 +133,9 @@ MEASURES: tuple[Measure, ...] = (
         target=95.0,
         baseline="89%",
         note=(
-            "Completeness of the required properties, from the data quality summary, "
-            "weighted by items."
+            "How completely feeds fill in the fields the standard requires, with busier "
+            "feeds counting for more. Required fields only. KPI4 covers the recommended "
+            "ones."
         ),
     ),
     Measure(
@@ -196,8 +201,9 @@ MEASURES: tuple[Measure, ...] = (
         Status.TRACKED,
         (Source(m.FEED_QUALITY, "completeness_accessibility_support_weighted"),),
         note=(
-            "Share of future opportunities with accessibility support, weighted by "
-            "volume. Counts that one field, not accessibility in any field."
+            "How many future opportunities fill in the accessibility support field, with "
+            "busier feeds counting for more. Just that one field, not accessibility "
+            "information anywhere else in the feed."
         ),
     ),
     Measure(

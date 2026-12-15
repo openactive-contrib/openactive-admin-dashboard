@@ -28,7 +28,7 @@ from stewards.components.surface import card
 from stewards.monitors import ecosystem
 
 CRUMB = "Ecosystem"
-TITLE = "Growth"
+TITLE = "Ecosystem over time"
 KEY = "ecosystem_growth"
 
 #: One colour per series, from the palette the rest of the app draws with. A pair sharing a

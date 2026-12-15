@@ -59,7 +59,7 @@ def test_kpi6_card_reads_plainly():
     assert kpis.change_line(r) == ":green[▲ +5.3 points since October]"
     assert kpis.bar_fill(r) == pytest.approx(0.9975, abs=0.001)
     assert kpis.target_text(r) == "Target 95.0% · 0.2 points to go"
-    assert kpis.footer_text(r) == "Updated 1 Nov 2026"
+    assert kpis.footer_text(r) == "Recorded 1 Nov 2026 · does not change"
 
 
 def test_a_missing_figure_says_so_and_draws_an_empty_bar():
@@ -68,7 +68,7 @@ def test_a_missing_figure_says_so_and_draws_an_empty_bar():
     assert kpis.status_badge(r) == ("No data yet", "gray")
     assert kpis.change_line(r) == "Not recorded this month"
     assert kpis.bar_fill(r) == 0.0
-    assert kpis.footer_text(r) == "Not updated yet"
+    assert kpis.footer_text(r) == "Not recorded yet"
 
 
 def test_no_target_draws_an_empty_bar():
@@ -182,7 +182,14 @@ def test_the_history_popup_can_find_the_stand_in():
 
 
 def test_the_tooltip_explains_both_figures():
-    explain = kpis.comparison_help(kpi("KPI1", PUBLIC))
+    explain = kpis.figure_help(kpi("KPI1", PUBLIC))
     assert explain is not None
     assert "time slots" in explain
-    assert kpis.comparison_help(kpi("KPI6")) is None
+
+
+def test_a_card_with_no_comparison_falls_back_to_its_own_definition():
+    """Every figure says what it counts; three of them would otherwise differ by name
+    alone."""
+    explain = kpis.figure_help(kpi("KPI6"))
+    assert explain is not None
+    assert "Required fields only" in explain

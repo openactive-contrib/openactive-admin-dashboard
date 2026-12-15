@@ -233,8 +233,8 @@ def test_open_and_past_threshold_kpis_read_the_notification_list(payload) -> Non
 
     assert "12" in markdown
     assert "5" in markdown
-    assert "open rows on the notification list" in markdown
-    assert "notification list rows needing attention" in markdown
+    assert "open rows on the notification list · updates straight away" in markdown
+    assert "rows needing attention · updates straight away" in markdown
 
 
 def _notification_failure_script() -> None:
@@ -418,13 +418,13 @@ def _sidebar_script() -> None:
 def test_the_sidebar_renders_a_link_per_page_and_a_pill_per_count() -> None:
     app = run(_sidebar_script)
     captions = [c.value for c in app.caption]
-    for section in ("OVERVIEW", "ECOSYSTEM", "AVAILABILITY", "REFERENCE"):
+    for section in ("OVERVIEW", "ECOSYSTEM", "IS DATA ARRIVING?", "REFERENCE"):
         assert section in captions
     # Ecosystem sits between the overview and the first monitor group.
     assert (
         captions.index("OVERVIEW")
         < captions.index("ECOSYSTEM")
-        < captions.index("AVAILABILITY")
+        < captions.index("IS DATA ARRIVING?")
     )
     markdown = " ".join(m.value for m in app.markdown)
     # Badges render as markdown colour directives carrying the count.
@@ -1578,7 +1578,7 @@ def test_the_growth_page_reports_a_failure_with_no_snapshot(exc: ApiError) -> No
     assert not app.dataframe
     assert not app.get("vega_lite_chart")
     markdown = " ".join(m.value for m in app.markdown)
-    assert "Growth" in markdown
+    assert "Ecosystem over time" in markdown
     assert "Snapshot" not in markdown
 
 

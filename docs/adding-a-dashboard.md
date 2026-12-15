@@ -47,7 +47,7 @@ Generalise the component instead of special-casing the monitor. That rule is wha
 eight dashboards from becoming eight one-off pages.
 
 **Not every page is a monitor.** The sidebar's Ecosystem section holds pages about the
-ecosystem as a whole — Growth is the first — which judge nothing: no incidents, no verdict, no
+ecosystem as a whole — Ecosystem over time is the first — which judge nothing: no incidents, no verdict, no
 home-page card and no count pill. Such a page is not a registry entry. It is a model, an
 endpoint in both URL shapes, a repository read, a Streamlit-free shaping module under
 `monitors/`, a page renderer under `components/`, a view stub, and one line in

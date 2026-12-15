@@ -82,7 +82,7 @@ def _tile(rows: Sequence[MetricSnapshotRow], result: Result) -> None:
                     captions=kpis.view_captions(result),
                     label_visibility="collapsed",
                 )
-        st.metric(measure.name, kpis.tile_value(shown), help=kpis.comparison_help(result))
+        st.metric(measure.name, kpis.tile_value(shown), help=kpis.figure_help(result))
         if note is not None:
             st.caption(note)
         st.caption(kpis.change_line(shown))

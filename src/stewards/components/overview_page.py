@@ -54,19 +54,19 @@ def render_fleet_kpis(summary: Summary, notifications: PublisherNotificationSumm
             "Publishers monitored",
             format_count(summary.publishers_monitored),
             f"{format_count(summary.feeds)} feeds across "
-            f"{format_count(summary.datasets)} datasets",
+            f"{format_count(summary.datasets)} datasets · from last night's crawl",
             None,
         ),
         (
             "Open incidents",
             format_count(notifications.open),
-            "open rows on the notification list",
+            "open rows on the notification list · updates straight away",
             Tone.RED,
         ),
         (
             "Past contact threshold",
             format_count(notifications.alerts),
-            "notification list rows needing attention",
+            "rows needing attention · updates straight away",
             Tone.RED,
         ),
     )

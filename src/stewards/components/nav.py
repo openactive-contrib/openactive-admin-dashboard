@@ -74,7 +74,9 @@ def build_navigation() -> StreamlitPage:
         ("publisher_notifications", _pages["publisher_notifications"]),
     ]
 
-    _pages["ecosystem_growth"] = st.Page(APP_DIR / ECOSYSTEM_GROWTH_PAGE, title="Growth")
+    _pages["ecosystem_growth"] = st.Page(
+        APP_DIR / ECOSYSTEM_GROWTH_PAGE, title="Ecosystem over time"
+    )
     _pages["kpis"] = st.Page(APP_DIR / KPIS_PAGE, title="KPIs")
     _sections[ECOSYSTEM_SECTION] = [
         ("ecosystem_growth", _pages["ecosystem_growth"]),
