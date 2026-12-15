@@ -1460,6 +1460,8 @@ def test_closing_with_resolutions_saves_the_row_and_its_outcomes_together() -> N
     assert [o["resolution"] for o in sent["outcomes"]] == ["fixed", "fixed"]
     assert [m["value"] for o in sent["outcomes"] for m in o["metrics"]] == [1.0, 1.0]
     assert sent["problems"]  # the evidence went back with the edit
+
+
 # --- the publisher's reply ------------------------------------------------------------------
 
 
