@@ -1,9 +1,9 @@
 """Navigation.
 
-Streamlit's own sidebar nav renders a plain-text label per page, so it cannot show the
-count pill the design calls for. The built-in nav is therefore hidden and the sidebar is
-drawn here from the registry: `st.page_link` for the row, `st.badge` for the count. Both are
-native widgets, and the badge colours resolve through the RAG slots in `config.toml`.
+Streamlit's own sidebar nav renders a plain-text label per page and nothing else, so the
+built-in nav is hidden and the sidebar is drawn here: `st.page_link` for the row with an
+icon for identity, and a coloured dot where something wants a steward. The counts
+themselves sit on each section page's switch, where they say which check to open.
 
 The page objects are held in this module so the overview tiles can link to a monitor by id
 without `app.py` having to pass them down.
@@ -21,7 +21,8 @@ from stewards.components import theme
 from stewards.config import get_settings
 from stewards.monitors import sections
 from stewards.monitors.overview import NavBadge
-from stewards.monitors.registry import GROUP_PAGES, Monitor, groups
+from stewards.monitors.registry import GROUP_PAGES, Group, Monitor, groups
+from stewards.monitors.thresholds import Tone
 
 #: Page paths are resolved against the package, not the working directory, so the
 #: navigation builds identically however the app was launched.
@@ -54,11 +55,24 @@ ECOSYSTEM_SECTION = "Ecosystem"
 #: new tab; the URL comes from `STEWARDS_DOCS_URL`.
 REFERENCE_SECTION = "Reference"
 DOCS_LABEL = "Documentation"
+ICONS: Mapping[str, str] = {
+    "overview": ":material/dashboard:",
+    "publisher_notifications": ":material/outgoing_mail:",
+    "ecosystem_growth": ":material/trending_up:",
+    "kpis": ":material/flag:",
+    "availability": ":material/cloud_download:",
+    "content": ":material/rule:",
+    "quality": ":material/verified:",
+    "coverage": ":material/map:",
+    "notebooks": ":material/science:",
+}
 
 _pages: dict[str, StreamlitPage] = {}
 _sections: dict[str, list[tuple[str, StreamlitPage]]] = {}
 #: Checks by id, so `switch_to` can name the section a check belongs to.
 _monitors: dict[str, Monitor] = {}
+#: Sections by row key, so a row can ask what state its checks are in.
+_groups: dict[str, Group] = {}
 #: The counts this run read, so a section page can put them on its switch without asking
 #: the API again. `app.main` fills them in through `render_sidebar`.
 _badges: dict[str, NavBadge] = {}
@@ -79,6 +93,7 @@ def build_navigation() -> StreamlitPage:
     _sections.clear()
     _monitors.clear()
     _badges.clear()
+    _groups.clear()
 
     _pages["overview"] = st.Page(
         APP_DIR / OVERVIEW_PAGE, title="Monitor overview", default=True
@@ -108,7 +123,9 @@ def build_navigation() -> StreamlitPage:
         for monitor in sections.checks(group):
             _pages[monitor.id] = page
             _monitors[monitor.id] = monitor
-        monitors_section.append((group.name.lower(), page))
+        key = group.name.lower()
+        _groups[key] = group
+        monitors_section.append((key, page))
     _sections[MONITORS_SECTION] = monitors_section
 
     _pages["notebooks"] = st.Page(APP_DIR / NOTEBOOKS_PAGE, title="Notebooks")
@@ -131,10 +148,23 @@ def render_logo() -> None:
     st.logo(str(LOGO), size="medium")
 
 
+def _row_tone(key: str, counts: Mapping[str, NavBadge]) -> Tone | None:
+    """The dot beside a row: a page's own state, or the worst among a section's checks.
+
+    Deliberately trivial. The judgement is `sections.attention`, which is Steamlit-free
+    and unit-tested; this only picks which of the two a row is.
+    """
+    badge = counts.get(key)
+    if badge is not None:
+        return badge.tone
+    group = _groups.get(key)
+    return sections.attention(group, counts) if group is not None else None
+
+
 def render_sidebar(counts: Mapping[str, NavBadge]) -> None:
     """The grouped sidebar: logo, section heading, page link, count pill.
 
-    A section row carries no pill: its checks share the row, so one number there could
+    A section row carries no number: its checks share the row, so one number there could
     only be a total. The counts go on the section page's switch instead, one per check.
     """
     _badges.clear()
@@ -144,16 +174,16 @@ def render_sidebar(counts: Mapping[str, NavBadge]) -> None:
         for section, items in _sections.items():
             st.caption(section.upper())
             for key, page in items:
-                badge = counts.get(key)
                 row = st.container(
                     horizontal=True,
                     horizontal_alignment="distribute",
                     vertical_alignment="center",
                 )
                 with row:
-                    st.page_link(page, label=page.title)
-                    if badge is not None:
-                        st.badge(badge.text, color=theme.markdown_colour(badge.tone))
+                    st.page_link(page, label=page.title, icon=ICONS.get(key))
+                    tone = _row_tone(key, counts)
+                    if tone is not None:
+                        st.markdown(f":{theme.markdown_colour(tone)}[●]")
             if section == REFERENCE_SECTION:
                 st.page_link(
                     get_settings().docs_url,

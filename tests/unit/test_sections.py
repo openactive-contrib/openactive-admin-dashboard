@@ -80,3 +80,50 @@ def test_no_counts_at_all_still_gives_a_choice_per_check() -> None:
 def test_each_section_remembers_its_own_choice() -> None:
     keys = {sections.state_key(group) for group in Group}
     assert len(keys) == len(list(Group))
+
+
+def test_the_dot_takes_the_worst_state_among_a_sections_checks() -> None:
+    """One red check lights the whole section red, whatever else is in it."""
+    tone = sections.attention(
+        Group.AVAILABILITY,
+        {
+            "single_feed_stall": NavBadge("23", Tone.AMBER),
+            "feed_ingestion_error": NavBadge("9", Tone.RED),
+        },
+    )
+    assert tone is Tone.RED
+
+
+def test_amber_on_its_own_stays_amber() -> None:
+    tone = sections.attention(
+        Group.AVAILABILITY, {"single_feed_stall": NavBadge("3", Tone.AMBER)}
+    )
+    assert tone is Tone.AMBER
+
+
+def test_a_section_with_nothing_open_has_no_dot() -> None:
+    assert sections.attention(Group.AVAILABILITY, {}) is None
+
+
+def test_a_count_from_another_section_does_not_light_this_one() -> None:
+    """Counts are keyed by check id across the whole fleet, so the section must filter."""
+    badges = {"feed_quality": NavBadge("4", Tone.RED)}
+    assert sections.attention(Group.AVAILABILITY, badges) is None
+    assert sections.attention(Group.QUALITY, badges) is Tone.RED
+
+
+def test_green_and_grey_are_not_calls_for_attention() -> None:
+    """Green is open items with a healthy trend; grey is a figure the batch never sent."""
+    assert (
+        sections.attention(Group.AVAILABILITY, {"dataset_stall": NavBadge("2", Tone.GREEN)})
+        is None
+    )
+    assert (
+        sections.attention(Group.AVAILABILITY, {"dataset_stall": NavBadge("—", Tone.GREY)})
+        is None
+    )
+
+
+def test_a_section_with_no_checks_has_no_dot() -> None:
+    """Group.OVERVIEW holds no checks, so `attention` must not reach for a first one."""
+    assert sections.attention(Group.OVERVIEW, {}) is None

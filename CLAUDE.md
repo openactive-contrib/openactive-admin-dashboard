@@ -487,12 +487,15 @@ uv run mypy src
 - **A sidebar row is a section, not a check.** Each section is named for the question it
   answers (`Group`), and the checks inside it share one page with a switch across them:
   `components/group_page.py` over `monitors/sections.py`, with `registry.GROUP_PAGES`
-  mapping a `Group` to its view module and `Monitor.page` reading that mapping. The counts
-  ride on the switch labels, which is why a section row carries no pill. `nav.switch_to`
-  remembers which check to open, so an overview tile still links to one by id.
+  mapping a `Group` to its view module and `Monitor.page` reading that mapping. The counts 
+  ride on the switch labels, so a section row carries no number: one number over several 
+  checks could only be a total. It carries a dot instead, coloured by the worst state among 
+  its checks (`sections.attention`). `nav.switch_to` remembers which check to open, so an 
+  overview tile still links to one by id.
 - Streamlit's built-in sidebar nav takes a plain-text label, so it is hidden
   (`st.navigation(..., position="hidden")`) and `components/nav.render_sidebar` draws the
-  grouped sidebar with `st.page_link` plus an `st.badge` count pill per item.
+  grouped sidebar with `st.page_link` plus an icon per row and, where something wants a
+  steward, a coloured dot.
 - Charts are Altair, built by `monitors/trend.py` and passed their colours by the caller:
   `st.line_chart` cannot draw a dashed series or a transparent plot area. Tile sparklines
   are axis-less; the trend chart is solid teal over dashed red.

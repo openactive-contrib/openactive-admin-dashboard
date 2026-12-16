@@ -66,3 +66,14 @@ def options(group: Group, badges: Mapping[str, NavBadge]) -> tuple[Option, ...]:
         label = f"{monitor.name} ({badge.text})" if badge is not None else monitor.name
         built.append(Option(monitor, label, badge.tone if badge is not None else None))
     return tuple(built)
+
+
+#: Worst first, and only the states that want a steward. Green means open items with a
+#: healthy trend, and grey means the batch reported nothing — neither is a call for help.
+_SEVERITY = (Tone.RED, Tone.AMBER)
+
+
+def attention(group: Group, badges: Mapping[str, NavBadge]) -> Tone | None:
+    """The worst tone among this section's checks; None when nothing needs attention."""
+    found = {o.tone for o in options(group, badges) if o.tone is not None}
+    return next((tone for tone in _SEVERITY if tone in found), None)

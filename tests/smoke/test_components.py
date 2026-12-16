@@ -418,21 +418,40 @@ def _sidebar_script() -> None:
     assert nav.badges()["single_feed_stall"].text == "23"
 
 
-def test_the_sidebar_renders_a_link_per_page_and_a_pill_per_count() -> None:
+def _amber_sidebar_script() -> None:
+    from stewards.components import nav
+    from stewards.monitors.overview import NavBadge
+    from stewards.monitors.thresholds import Tone
+
+    nav.build_navigation()
+    nav.render_sidebar({"feed_ingestion_error": NavBadge("9", Tone.AMBER)})
+
+
+def test_a_section_with_only_warnings_shows_an_amber_dot() -> None:
+    app = run(_amber_sidebar_script)
+    dots = [m.value for m in app.markdown if m.value.endswith("[●]")]
+    assert dots == [":orange[●]"]
+
+
+def test_the_sidebar_shows_an_icon_per_row_and_a_dot_where_attention_is_needed() -> None:
     app = run(_sidebar_script)
     captions = [c.value for c in app.caption]
     for section in ("OVERVIEW", "ECOSYSTEM", "MONITORS", "REFERENCE"):
         assert section in captions
     # Ecosystem sits between the overview and the monitor sections.
     assert captions.index("OVERVIEW") < captions.index("ECOSYSTEM") < captions.index("MONITORS")
-    labels = [link.label for link in app.get("page_link")]
-    assert "Is data arriving?" in labels
-    markdown = " ".join(m.value for m in app.markdown)
-    # Only the notification list keeps a pill. A section row holds several checks, so a
-    # number there could only be a total; the counts go on the section page's switch.
-    assert ":red-badge[10]" in markdown
-    for count in ("23", "9"):
-        assert f"-badge[{count}]" not in markdown
+
+    links = {link.label: link for link in app.get("page_link")}
+    assert "Is data arriving?" in links
+    assert links["Monitor overview"].proto.icon == ":material/dashboard:"
+    assert links["Is data arriving?"].proto.icon == ":material/cloud_download:"
+
+    # A dot, never a number: one number over several checks could only be a total.
+    dots = [m.value for m in app.markdown if m.value.endswith("[●]")]
+    # The notification list, and "Is data arriving?" — red there because one of its three
+    # checks is red, which beats the amber one beside it.
+    assert dots == [":red[●]", ":red[●]"]
+    assert "-badge[" not in " ".join(m.value for m in app.markdown)
 
 
 def test_documentation_links_out_to_the_pages_site() -> None:
@@ -460,13 +479,11 @@ def _sidebar_without_badges_script() -> None:
 
 def test_the_sidebar_still_renders_when_the_summary_is_unavailable() -> None:
     app = run(_sidebar_without_badges_script)
-    markdown = " ".join(m.value for m in app.markdown)
     # AppTest exposes no page_link accessor, so the section headings stand in for "the
     # sidebar still rendered" — the point of the test is the absent pills.
     assert "OVERVIEW" in [c.value for c in app.caption]
-    # No count pill should appear when the summary supplied none.
-    for colour in ("red", "orange", "green", "gray"):
-        assert f":{colour}-badge[" not in markdown
+    # No dot anywhere when the summary supplied no counts.
+    assert not [m.value for m in app.markdown if m.value.endswith("[●]")]
 
 
 def test_meta_and_summary_models_are_importable_here() -> None:

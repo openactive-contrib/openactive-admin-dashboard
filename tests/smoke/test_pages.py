@@ -691,13 +691,11 @@ def test_the_sidebar_lists_the_notebooks_page_under_reference() -> None:
     assert sidebar[-2].page.endswith("notebooks")
 
 
-def test_the_sidebar_shows_the_notification_alert_count() -> None:
+def test_the_sidebar_shows_that_the_notification_list_needs_attention() -> None:
     app = AppTest.from_file(str(APP_FILE), default_timeout=60)
     app.run()
     assert not app.exception, [e.value for e in app.exception]
-    # The summary fixture reports 2 alerts.
-    markdown = " ".join(m.value for m in app.markdown)
-    assert ":red-badge[2]" in markdown
+    assert ":red[●]" in [m.value for m in app.markdown]
 
 
 # --- the entry point ---------------------------------------------------------------------
