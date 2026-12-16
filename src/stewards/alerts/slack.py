@@ -17,6 +17,7 @@ import httpx
 
 from stewards.alerts.evaluate import CheckResult, Digest, Hit
 from stewards.monitors.registry import get_monitor
+from stewards.monitors.sections import CHECK_PARAM
 
 DEFAULT_DASHBOARD_URL = (
     "https://openactive-admin-dashboard-hdb3fpcvcmgygydn.ukwest-01.azurewebsites.net/"
@@ -40,13 +41,15 @@ def _plural(n: int, word: str) -> str:
 
 
 def page_url(dashboard_url: str, monitor_id: str) -> str:
-    """The monitor's page in the dashboard.
+    """The check's page in the dashboard, opened on that check.
 
     Streamlit routes a page by its filename without the numeric prefix, so
-    `views/12_feed_ingestion_errors.py` is served at `/feed_ingestion_errors`.
+    `views/10_data_arriving.py` is served at `/data_arriving`. Several checks share a
+    section page, so the link names the one to show.
     """
     stem = PurePosixPath(get_monitor(monitor_id).page).stem
-    return f"{dashboard_url.rstrip('/')}/{re.sub(r'^\d+_', '', stem)}"
+    route = re.sub(r"^\d+_", "", stem)
+    return f"{dashboard_url.rstrip('/')}/{route}?{CHECK_PARAM}={monitor_id}"
 
 
 def _section(text: str) -> dict[str, Any]:

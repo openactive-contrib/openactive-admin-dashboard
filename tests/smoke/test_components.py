@@ -383,8 +383,9 @@ def _url_path_script() -> None:
         "overview": "",
         "publisher_notifications": "publisher_notifications",
         "ecosystem_growth": "ecosystem_growth",
-        "single_feed_stall": "single_feed_stalls",
-        "feed_ingestion_error": "feed_ingestion_errors",
+        # Both checks live in the same section, so both resolve to its page.
+        "single_feed_stall": "data_arriving",
+        "feed_ingestion_error": "data_arriving",
     }
     actual = {key: nav.page_for(key).url_path for key in expected}
     assert actual == expected, actual
@@ -395,8 +396,8 @@ def test_navigation_builds_a_page_per_registry_entry_with_count_badges() -> None
 
 
 def test_the_page_url_paths_drop_the_numeric_prefix() -> None:
-    """The nav filenames are ordered `12_feed_ingestion_errors.py`; the route is
-    `/feed_ingestion_errors`."""
+    """The nav filenames are ordered `10_data_arriving.py`; the route is `/data_arriving`,
+    and every check in that section resolves to it."""
     run(_url_path_script)
 
 
@@ -413,23 +414,25 @@ def _sidebar_script() -> None:
             "feed_ingestion_error": NavBadge("9", Tone.AMBER),
         }
     )
+    # The section pages read the same counts back, to put on their switches.
+    assert nav.badges()["single_feed_stall"].text == "23"
 
 
 def test_the_sidebar_renders_a_link_per_page_and_a_pill_per_count() -> None:
     app = run(_sidebar_script)
     captions = [c.value for c in app.caption]
-    for section in ("OVERVIEW", "ECOSYSTEM", "IS DATA ARRIVING?", "REFERENCE"):
+    for section in ("OVERVIEW", "ECOSYSTEM", "MONITORS", "REFERENCE"):
         assert section in captions
-    # Ecosystem sits between the overview and the first monitor group.
-    assert (
-        captions.index("OVERVIEW")
-        < captions.index("ECOSYSTEM")
-        < captions.index("IS DATA ARRIVING?")
-    )
+    # Ecosystem sits between the overview and the monitor sections.
+    assert captions.index("OVERVIEW") < captions.index("ECOSYSTEM") < captions.index("MONITORS")
+    labels = [link.label for link in app.get("page_link")]
+    assert "Is data arriving?" in labels
     markdown = " ".join(m.value for m in app.markdown)
-    # Badges render as markdown colour directives carrying the count.
-    for count, colour in (("10", "red"), ("23", "red"), ("9", "orange")):
-        assert f":{colour}-badge[{count}]" in markdown
+    # Only the notification list keeps a pill. A section row holds several checks, so a
+    # number there could only be a total; the counts go on the section page's switch.
+    assert ":red-badge[10]" in markdown
+    for count in ("23", "9"):
+        assert f"-badge[{count}]" not in markdown
 
 
 def test_documentation_links_out_to_the_pages_site() -> None:
@@ -1831,3 +1834,23 @@ def test_no_district_rows_draw_a_caption_and_an_empty_table_not_a_grey_country()
     assert not app.get("deck_gl_json_chart")
     assert any("No local authority reports this activity" in c.value for c in app.caption)
     assert any("No activity is reported" in i.value for i in app.info)
+
+
+def _open_tile_script() -> None:
+    import streamlit as st
+
+    from stewards.components import nav
+    from stewards.components.overview_page import render_overview_page
+    from stewards.monitors import sections
+    from stewards.monitors.registry import Group
+
+    nav.build_navigation()
+    render_overview_page()
+    st.markdown(f"chosen={st.session_state.get(sections.state_key(Group.QUALITY))}")
+
+
+def test_opening_a_tile_lands_on_that_check() -> None:
+    """Several checks share a section page, so the tile must say which one to show."""
+    app = run(_open_tile_script)
+    app.button(key="open_schema_compliance").click().run()
+    assert "chosen=schema_compliance" in [m.value for m in app.markdown]

@@ -40,16 +40,14 @@ def buttons(payload: dict[str, object]) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    ("monitor_id", "route"),
-    [
-        ("dataset_stall", "dataset_stalls"),
-        ("single_feed_stall", "single_feed_stalls"),
-        ("feed_ingestion_error", "feed_ingestion_errors"),
-    ],
+    "monitor_id",
+    ["dataset_stall", "single_feed_stall", "feed_ingestion_error"],
 )
-def test_page_url_drops_the_numeric_prefix(monitor_id: str, route: str) -> None:
-    assert slack.page_url(DASH, monitor_id) == f"https://dash.test/{route}"
-    assert slack.page_url("https://dash.test", monitor_id) == f"https://dash.test/{route}"
+def test_page_url_opens_the_section_on_the_right_check(monitor_id: str) -> None:
+    """The three share one section page, so only the check parameter tells them apart."""
+    expected = f"https://dash.test/data_arriving?check={monitor_id}"
+    assert slack.page_url(DASH, monitor_id) == expected
+    assert slack.page_url("https://dash.test", monitor_id) == expected
 
 
 def test_digest_summarises_and_links() -> None:
@@ -62,7 +60,10 @@ def test_digest_summarises_and_links() -> None:
     text = body(payload)
 
     assert "*1 new incident* since yesterday" in text
-    assert "*<https://dash.test/single_feed_stalls|Single feed stalls>*: 1 new incident" in text
+    assert (
+        "*<https://dash.test/data_arriving?check=single_feed_stall|Single feed stalls>*: "
+        "1 new incident"
+    ) in text
     assert (
         "• Pub &lt;0&gt;: <https://example.org/slots|slots>, Slot (10 days without new data)"
         in text

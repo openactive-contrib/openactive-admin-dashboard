@@ -119,7 +119,7 @@ summary, and the month is still captured. `metrics/backfill.py` recovers
 `datasets_crawled`, the one measure with history behind it; it has no workflow and is run by hand on the rare month the capture misses.
 `docs/metrics-capture-job.md` is the full account.
 
-The sidebar's **Ecosystem** section (between Overview and "Is data arriving?") holds pages about the
+The sidebar's **Ecosystem** section (between Overview and Monitors) holds pages about the
 ecosystem as a whole rather than faults in it. They are **not monitors**: no registry entry, no
 overview card and no count pill, so `nav.build_navigation` lists them itself. Its one page today
 is Ecosystem over time (`views/05_ecosystem_growth.py`, `components/ecosystem_page.py` over the
@@ -202,6 +202,8 @@ src/stewards/
                              the fifth: national figures, a ranking and district rows ->
                              figures, ranking chart, district map rows, table, card
   monitors/overview.py       tiles, tile state, sidebar labels
+  monitors/sections.py       a sidebar section as one page: its checks, which one opens,
+                             and the count on each switch label. Streamlit-free
   monitors/publisher_notifications.py
                              the notification list: alert rule, table, filters, KPIs,
                              edit validation, sidebar pill
@@ -219,7 +221,8 @@ src/stewards/
                              activity_coverage_page, overview_page,
                              publisher_notifications_page, notebooks_page, ecosystem_page,
                              map_chart (the map card + theme-built `map_style`)
-  views/…                    one 3-line module per page, zero logic
+  views/…                    one short module per page, zero logic. One per sidebar
+                             section, not one per monitor
                              (NOT `pages/` — see hard rule 8)
 tests/
   unit/                      pure logic: thresholds, registry, transforms, email
@@ -243,8 +246,8 @@ tests/
    the `detail_model` its monitor declares — never with a string key in a page. `Incident`
    folds top-level keys it does not declare into `detail`, so a monitor whose batch reports
    its measurements un-nested still reaches them through that typed path.
-4. **Adding a monitor must not touch shared code.** One registry entry + one page stub +
-   sample payloads + one test module. If a new monitor forces an edit to `transforms.py` or
+4. **Adding a monitor must not touch shared code.** One registry entry + sample payloads +
+   one test module, and a view module only if it opens a new sidebar section. If a new monitor forces an edit to `transforms.py` or
    `incident_table.py`, generalise the component instead of special-casing.
 5. **Read-only.** No mute, assign, re-crawl, or send-email actions. A copyable email
    draft is the only output; what it says about an incident comes off the registry entry
@@ -481,6 +484,12 @@ uv run mypy src
 - `layout.tone_metric(label, value, tone, slug=…, delta=…, sub=…)` renders every KPI. Its
   `slug` must be unique on the page — it becomes the container key. `tone=None` leaves the
   value in body ink, for a figure that is context rather than a state.
+- **A sidebar row is a section, not a check.** Each section is named for the question it
+  answers (`Group`), and the checks inside it share one page with a switch across them:
+  `components/group_page.py` over `monitors/sections.py`, with `registry.GROUP_PAGES`
+  mapping a `Group` to its view module and `Monitor.page` reading that mapping. The counts
+  ride on the switch labels, which is why a section row carries no pill. `nav.switch_to`
+  remembers which check to open, so an overview tile still links to one by id.
 - Streamlit's built-in sidebar nav takes a plain-text label, so it is hidden
   (`st.navigation(..., position="hidden")`) and `components/nav.render_sidebar` draws the
   grouped sidebar with `st.page_link` plus an `st.badge` count pill per item.
@@ -506,8 +515,9 @@ uv run mypy src
   the map's opening view; the map sits in a container keyed on a view revision, so each
   press mounts a fresh map rather than nudging the one the user has moved.
 - Use `width="stretch"` / `width="content"`. `use_container_width` is past its removal date.
-- Route URLs drop the filename's numeric prefix: `views/12_feed_ingestion_errors.py` serves
-  `/feed_ingestion_errors`.
+- Route URLs drop the filename's numeric prefix: `views/10_data_arriving.py` serves
+  `/data_arriving`. A link to one check on a section page adds `?check=<id>`, which the page
+  consumes on arrival so the switch owns the choice from then on.
 - `layout.render_header` requires a `Meta`: every page it serves is backed by the daily
   batch, so the snapshot line is never optional.
 

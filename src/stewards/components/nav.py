@@ -19,8 +19,9 @@ from streamlit.navigation.page import StreamlitPage
 
 from stewards.components import theme
 from stewards.config import get_settings
+from stewards.monitors import sections
 from stewards.monitors.overview import NavBadge
-from stewards.monitors.registry import MONITOR_REGISTRY, groups
+from stewards.monitors.registry import GROUP_PAGES, Monitor, groups
 
 #: Page paths are resolved against the package, not the working directory, so the
 #: navigation builds identically however the app was launched.
@@ -40,6 +41,10 @@ NOTEBOOKS_PAGE = "views/90_notebooks.py"
 
 OVERVIEW_SECTION = "Overview"
 
+#: One row per section question, not per check: the checks inside a question share a page
+#: and a switch. `components.group_page` draws them.
+MONITORS_SECTION = "Monitors"
+
 #: Pages about the ecosystem as a whole rather than faults in it. They are not monitors: no
 #: registry entry, no card on the overview and no count pill, so they are listed here.
 ECOSYSTEM_SECTION = "Ecosystem"
@@ -52,6 +57,16 @@ DOCS_LABEL = "Documentation"
 
 _pages: dict[str, StreamlitPage] = {}
 _sections: dict[str, list[tuple[str, StreamlitPage]]] = {}
+#: Checks by id, so `switch_to` can name the section a check belongs to.
+_monitors: dict[str, Monitor] = {}
+#: The counts this run read, so a section page can put them on its switch without asking
+#: the API again. `app.main` fills them in through `render_sidebar`.
+_badges: dict[str, NavBadge] = {}
+
+
+def badges() -> dict[str, NavBadge]:
+    """The counts for this run; empty until the sidebar has been drawn."""
+    return _badges
 
 
 def build_navigation() -> StreamlitPage:
@@ -62,6 +77,8 @@ def build_navigation() -> StreamlitPage:
     """
     _pages.clear()
     _sections.clear()
+    _monitors.clear()
+    _badges.clear()
 
     _pages["overview"] = st.Page(
         APP_DIR / OVERVIEW_PAGE, title="Monitor overview", default=True
@@ -83,15 +100,16 @@ def build_navigation() -> StreamlitPage:
         ("kpis", _pages["kpis"]),
     ]
 
+    monitors_section: list[tuple[str, StreamlitPage]] = []
     for group in groups():
-        section: list[tuple[str, StreamlitPage]] = []
-        for monitor in MONITOR_REGISTRY:
-            if monitor.group is not group:
-                continue
-            page = st.Page(APP_DIR / monitor.page, title=monitor.name)
+        page = st.Page(APP_DIR / GROUP_PAGES[group], title=group.value)
+        # Every check in the section resolves to its page, so an overview tile still links
+        # to a check by id; `switch_to` opens the page with that check showing.
+        for monitor in sections.checks(group):
             _pages[monitor.id] = page
-            section.append((monitor.id, page))
-        _sections[group.value] = section
+            _monitors[monitor.id] = monitor
+        monitors_section.append((group.name.lower(), page))
+    _sections[MONITORS_SECTION] = monitors_section
 
     _pages["notebooks"] = st.Page(APP_DIR / NOTEBOOKS_PAGE, title="Notebooks")
     _sections[REFERENCE_SECTION] = [("notebooks", _pages["notebooks"])]
@@ -113,14 +131,20 @@ def render_logo() -> None:
     st.logo(str(LOGO), size="medium")
 
 
-def render_sidebar(badges: Mapping[str, NavBadge]) -> None:
-    """The grouped sidebar: logo, section heading, page link, count pill."""
+def render_sidebar(counts: Mapping[str, NavBadge]) -> None:
+    """The grouped sidebar: logo, section heading, page link, count pill.
+
+    A section row carries no pill: its checks share the row, so one number there could
+    only be a total. The counts go on the section page's switch instead, one per check.
+    """
+    _badges.clear()
+    _badges.update(counts)
     render_logo()
     with st.sidebar:
         for section, items in _sections.items():
             st.caption(section.upper())
             for key, page in items:
-                badge = badges.get(key)
+                badge = counts.get(key)
                 row = st.container(
                     horizontal=True,
                     horizontal_alignment="distribute",
@@ -140,12 +164,20 @@ def render_sidebar(badges: Mapping[str, NavBadge]) -> None:
 
 def page_for(key: str) -> StreamlitPage | None:
     """Look up a built page by monitor id, or by `overview`/`publisher_notifications`/
-    `ecosystem_growth`/`notebooks`."""
+    `ecosystem_growth`/`kpis`/`notebooks`. A monitor id gives its section's page."""
     return _pages.get(key)
 
 
 def switch_to(key: str) -> None:
-    """Navigate to a page built in this run. A missing key is a no-op, not a crash."""
+    """Navigate to a page built in this run. A missing key is a no-op, not a crash.
+
+    For a monitor id this also tells the section page which check to show, so the steward
+    lands on the one they asked for rather than the section's first.
+    """
     page = page_for(key)
-    if page is not None:
-        st.switch_page(page)
+    if page is None:
+        return
+    monitor = _monitors.get(key)
+    if monitor is not None:
+        st.session_state[sections.state_key(monitor.group)] = monitor.id
+    st.switch_page(page)

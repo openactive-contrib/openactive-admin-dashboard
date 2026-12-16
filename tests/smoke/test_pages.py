@@ -18,6 +18,8 @@ from stewards import config
 from stewards.components.publisher_notifications_page import UNMATCHED_TITLE
 from stewards.config import DEFAULT_JIRA_QUEUE_URL
 from stewards.monitors.publisher_notifications import PUBLISHER_LINK_TEXT
+from stewards.monitors.registry import Source, get_monitor, monitor_ids
+from stewards.monitors.sections import CHECK_PARAM
 
 VIEWS_DIR = Path(__file__).resolve().parents[2] / "src" / "stewards" / "views"
 
@@ -26,54 +28,39 @@ PAGES = [
     "01_publisher_notifications.py",
     "05_ecosystem_growth.py",
     "06_kpis.py",
-    "10_dataset_stalls.py",
-    "11_single_feed_stalls.py",
-    "12_feed_ingestion_errors.py",
-    "22_dataset_orphaned_children.py",
-    "23_dataset_future_decline.py",
-    "30_feed_quality.py",
-    "31_active_places_coverage.py",
-    "33_schema_compliance.py",
-    "33_activity_coverage.py",
+    "10_data_arriving.py",
+    "20_data_sound.py",
+    "30_data_quality.py",
+    "40_coverage.py",
     "90_notebooks.py",
 ]
 
-#: Pages rendered by `components.monitor_page` — the incident shape. The quality page has a
-#: shape of its own and is asserted separately below.
-MONITOR_PAGES = [
-    "10_dataset_stalls.py",
-    "11_single_feed_stalls.py",
-    "12_feed_ingestion_errors.py",
-    "22_dataset_orphaned_children.py",
-    "23_dataset_future_decline.py",
-]
+#: Every check, by id. Each section page opens on the one its `?check=` names, so a test
+#: names the check and the page is read off the registry.
+CHECKS = list(monitor_ids())
 
-QUALITY_PAGES = ["30_feed_quality.py"]
+#: Checks rendered by `components.monitor_page` — the incident shape. The other backing
+#: reads have shapes of their own and are asserted separately below.
+MONITOR_PAGES = list(monitor_ids(Source.INCIDENTS))
 
-COVERAGE_PAGES = ["31_active_places_coverage.py"]
+QUALITY_PAGES = list(monitor_ids(Source.QUALITY))
 
+COVERAGE_PAGES = list(monitor_ids(Source.COVERAGE))
 
-SCHEMA_COMPLIANCE_PAGES = ["33_schema_compliance.py"]
-
-#: Page filename -> registry id, so the counts a page must render are read from the monitor
-#: rather than hard-coded per page.
-MONITOR_IDS = {
-    "10_dataset_stalls.py": "dataset_stall",
-    "11_single_feed_stalls.py": "single_feed_stall",
-    "12_feed_ingestion_errors.py": "feed_ingestion_error",
-    "22_dataset_orphaned_children.py": "dataset_orphaned_children",
-    "23_dataset_future_decline.py": "dataset_future_decline",
-    "30_feed_quality.py": "feed_quality",
-    "31_active_places_coverage.py": "active_places_coverage",
-    "33_schema_compliance.py": "schema_compliance",
-    "33_activity_coverage.py": "activity_coverage",
-}
+SCHEMA_COMPLIANCE_PAGES = list(monitor_ids(Source.SCHEMA_COMPLIANCE))
 
 
-def run(name: str) -> AppTest:
+def run(name: str, check: str | None = None) -> AppTest:
     app = AppTest.from_file(str(VIEWS_DIR / name), default_timeout=30)
+    if check is not None:
+        app.query_params[CHECK_PARAM] = check
     app.run()
     return app
+
+
+def run_check(monitor_id: str) -> AppTest:
+    """A check's section page, opened on that check."""
+    return run(Path(get_monitor(monitor_id).page).name, monitor_id)
 
 
 def text_of(app: AppTest) -> str:
@@ -94,6 +81,14 @@ def text_of(app: AppTest) -> str:
 def test_page_renders_without_exception(name: str) -> None:
     app = run(name)
     assert not app.exception, [e.value for e in app.exception]
+
+
+@pytest.mark.parametrize("check", CHECKS)
+def test_every_check_renders_on_its_section_page(check: str) -> None:
+    """A section page opens on the check its link names, whichever section holds it."""
+    app = run_check(check)
+    assert not app.exception, [e.value for e in app.exception]
+    assert get_monitor(check).name in text_of(app)
 
 
 #: Every page over the daily batch. The notification list is stored rows, not a batch
@@ -125,8 +120,8 @@ def test_every_page_states_the_snapshot(name: str) -> None:
 def test_monitor_page_has_three_metrics_a_chart_and_one_table(name: str) -> None:
     from stewards.monitors.registry import get_monitor
 
-    monitor = get_monitor(MONITOR_IDS[name])
-    app = run(name)
+    monitor = get_monitor(name)
+    app = run_check(name)
     # One table: the row-detail tables render only once a row is selected.
     assert len(app.dataframe) == 1
     assert len(app.toggle) == (1 if monitor.has_threshold_filter else 0)
@@ -137,14 +132,14 @@ def test_monitor_page_has_three_metrics_a_chart_and_one_table(name: str) -> None
 def test_monitor_page_table_carries_every_declared_column() -> None:
     from stewards.monitors.registry import get_monitor
 
-    app = run("11_single_feed_stalls.py")
+    app = run_check("single_feed_stall")
     frame = app.dataframe[0].value
     assert list(frame.columns) == [c.label for c in get_monitor("single_feed_stall").columns]
     assert len(frame) == 23
 
 
 def test_threshold_toggle_narrows_the_table() -> None:
-    app = run("11_single_feed_stalls.py")
+    app = run_check("single_feed_stall")
     assert len(app.dataframe[0].value) == 23
     app.toggle[0].set_value(True).run()
     assert len(app.dataframe[0].value) == 7
@@ -152,14 +147,14 @@ def test_threshold_toggle_narrows_the_table() -> None:
 
 
 def test_search_narrows_the_table() -> None:
-    app = run("12_feed_ingestion_errors.py")
+    app = run_check("feed_ingestion_error")
     app.text_input[0].set_value("halo").run()
     assert len(app.dataframe[0].value) == 1
     assert not app.exception
 
 
 def test_search_with_no_match_renders_an_empty_state_not_an_error() -> None:
-    app = run("12_feed_ingestion_errors.py")
+    app = run_check("feed_ingestion_error")
     app.text_input[0].set_value("no-such-publisher").run()
     assert not app.exception
     assert not app.dataframe
@@ -167,7 +162,7 @@ def test_search_with_no_match_renders_an_empty_state_not_an_error() -> None:
 
 
 def test_selectbox_filter_narrows_the_table() -> None:
-    app = run("12_feed_ingestion_errors.py")
+    app = run_check("feed_ingestion_error")
     app.selectbox[0].set_value("503").run()
     assert not app.exception
     assert len(app.dataframe[0].value) == 2
@@ -177,8 +172,8 @@ def test_selectbox_filter_narrows_the_table() -> None:
 def test_quality_page_has_five_figures_four_charts_and_one_table(name: str) -> None:
     from stewards.monitors.registry import get_monitor
 
-    monitor = get_monitor(MONITOR_IDS[name])
-    app = run(name)
+    monitor = get_monitor(name)
+    app = run_check(name)
     assert len(app.dataframe) == 1
     assert len(app.get("vega_lite_chart")) == 4
     assert len(app.selectbox) == len(monitor.filters)
@@ -189,7 +184,7 @@ def test_quality_page_has_five_figures_four_charts_and_one_table(name: str) -> N
 def test_quality_table_carries_every_declared_column_grouped_by_dataset() -> None:
     from stewards.monitors.registry import get_monitor
 
-    app = run("30_feed_quality.py")
+    app = run_check("feed_quality")
     frame = app.dataframe[0].value
     assert list(frame.columns) == [c.label for c in get_monitor("feed_quality").columns]
     assert len(frame) == 15
@@ -199,7 +194,7 @@ def test_quality_table_carries_every_declared_column_grouped_by_dataset() -> Non
 
 
 def test_quality_issues_toggle_narrows_the_table() -> None:
-    app = run("30_feed_quality.py")
+    app = run_check("feed_quality")
     assert len(app.dataframe[0].value) == 15
     app.toggle[0].set_value(True).run()
     assert not app.exception
@@ -208,8 +203,8 @@ def test_quality_issues_toggle_narrows_the_table() -> None:
 
 def run_with_pairs(name: str) -> AppTest:
     """A coverage page with its site-venue pairs asked for: the table loads on request."""
-    app = run(name)
-    app.button(key=f"load_pairs_{MONITOR_IDS[name]}").click().run()
+    app = run_check(name)
+    app.button(key=f"load_pairs_{name}").click().run()
     return app
 
 
@@ -218,16 +213,16 @@ def test_coverage_page_opens_with_figures_two_charts_and_no_table(
     name: str, smoke_env: respx.MockRouter
 ) -> None:
     """The pairs are ten thousand rows; the first render must not wait for them."""
-    app = run(name)
+    app = run_check(name)
     assert not app.exception
     # The region chart and the map's legend; the map itself is deck.gl.
     assert len(app.get("vega_lite_chart")) == 2
     assert len(app.get("deck_gl_json_chart")) == 1
     assert len(app.dataframe) == 0
     # The map's own "centre on" list is the only selectbox until the pairs load.
-    assert [s.key for s in app.selectbox] == [f"chart_{MONITOR_IDS[name]}_la_focus"]
+    assert [s.key for s in app.selectbox] == [f"chart_{name}_la_focus"]
     assert [b.label for b in app.button if b.label] == ["Load site-venue pairs"]
-    assert not smoke_env[f"{MONITOR_IDS[name]}_mappings"].called
+    assert not smoke_env[f"{name}_mappings"].called
     assert "Coverage by local authority" in [h.value for h in app.subheader]
 
 
@@ -235,7 +230,7 @@ def test_coverage_page_opens_with_figures_two_charts_and_no_table(
 def test_coverage_page_loads_the_table_on_request(name: str) -> None:
     from stewards.monitors.registry import get_monitor
 
-    monitor = get_monitor(MONITOR_IDS[name])
+    monitor = get_monitor(name)
     app = run_with_pairs(name)
     assert not app.exception
     assert len(app.dataframe) == 1
@@ -253,7 +248,7 @@ def test_coverage_table_carries_every_declared_column() -> None:
     from fixture_loader import load_sample
     from stewards.monitors.registry import get_monitor
 
-    app = run_with_pairs("31_active_places_coverage.py")
+    app = run_with_pairs("active_places_coverage")
     frame = app.dataframe[0].value
     monitor = get_monitor("active_places_coverage")
     assert list(frame.columns) == [c.label for c in monitor.columns]
@@ -265,7 +260,7 @@ def test_coverage_primary_pairs_toggle_narrows_the_table() -> None:
 
     rows = load_sample("active_places_coverage_mappings")["data"]
     primary = sum(1 for row in rows if row["is_primary_for_venue"])
-    app = run_with_pairs("31_active_places_coverage.py")
+    app = run_with_pairs("active_places_coverage")
     assert len(app.dataframe[0].value) == len(rows)
     # A filter rerun keeps the table: the request outlives the click that made it.
     app.toggle[0].set_value(True).run()
@@ -276,7 +271,7 @@ def test_coverage_primary_pairs_toggle_narrows_the_table() -> None:
 
 def test_the_coverage_page_states_the_run_figures_not_the_filtered_ones() -> None:
     """The four figures describe the whole estate; the table describes the pairs shown."""
-    app = run_with_pairs("31_active_places_coverage.py")
+    app = run_with_pairs("active_places_coverage")
     text = text_of(app)
     assert "26.4%" in text
     assert "7,351" in text
@@ -287,7 +282,7 @@ def test_the_coverage_page_states_the_run_figures_not_the_filtered_ones() -> Non
     assert "10,034" not in text
 
 
-ACTIVITY_PAGE = "33_activity_coverage.py"
+ACTIVITY_PAGE = "activity_coverage"
 ACTIVITY_FILTER = "filter_activity_coverage_activity"
 ACTIVITY_FOCUS = "chart_activity_coverage_districts_focus"
 
@@ -299,7 +294,7 @@ def table_caption(app: AppTest) -> str:
 def test_activity_page_has_three_figures_two_charts_a_map_and_one_table() -> None:
     from fixture_loader import load_sample
 
-    app = run(ACTIVITY_PAGE)
+    app = run_check(ACTIVITY_PAGE)
     assert not app.exception
     # The ranking and the map's legend; the map itself is deck.gl.
     assert len(app.get("vega_lite_chart")) == 2
@@ -323,7 +318,7 @@ def test_activity_page_has_three_figures_two_charts_a_map_and_one_table() -> Non
 def test_activity_table_carries_every_declared_column() -> None:
     from stewards.monitors.registry import get_monitor
 
-    app = run(ACTIVITY_PAGE)
+    app = run_check(ACTIVITY_PAGE)
     frame = app.dataframe[0].value
     assert list(frame.columns) == [c.label for c in get_monitor("activity_coverage").columns]
 
@@ -333,7 +328,7 @@ def test_the_activity_filter_narrows_the_map_and_the_table() -> None:
 
     rows = load_sample("activity_coverage_districts")["data"]
     swimming = sum(1 for row in rows if row["activity"] == "Swimming")
-    app = run(ACTIVITY_PAGE)
+    app = run_check(ACTIVITY_PAGE)
     app.selectbox(key=ACTIVITY_FILTER).set_value("Swimming").run()
     assert not app.exception
     frame = app.dataframe[0].value
@@ -344,7 +339,7 @@ def test_the_activity_filter_narrows_the_map_and_the_table() -> None:
 
 
 def test_the_local_authority_filter_narrows_the_table_with_the_activity() -> None:
-    app = run(ACTIVITY_PAGE)
+    app = run_check(ACTIVITY_PAGE)
     app.selectbox(key=ACTIVITY_FOCUS).set_value("E08000025").run()
     assert not app.exception
     assert set(app.dataframe[0].value["Local authority"]) == {"Birmingham"}
@@ -361,7 +356,7 @@ def test_the_search_narrows_the_table_by_local_authority_name() -> None:
 
     rows = load_sample("activity_coverage_districts")["data"]
     cardiff = sum(1 for row in rows if row["district_name"] == "Cardiff")
-    app = run(ACTIVITY_PAGE)
+    app = run_check(ACTIVITY_PAGE)
     app.text_input(key="search_activity_coverage").input("cardiff").run()
     assert not app.exception
     frame = app.dataframe[0].value
@@ -372,7 +367,7 @@ def test_the_search_narrows_the_table_by_local_authority_name() -> None:
 
 
 def test_a_search_with_no_match_renders_an_empty_state_not_an_error() -> None:
-    app = run(ACTIVITY_PAGE)
+    app = run_check(ACTIVITY_PAGE)
     app.text_input(key="search_activity_coverage").input("Atlantis").run()
     assert not app.exception
     assert not app.dataframe
@@ -383,7 +378,7 @@ def test_showing_the_whole_map_clears_the_local_authority() -> None:
     from fixture_loader import load_sample
 
     total = len(load_sample("activity_coverage_districts")["data"])
-    app = run(ACTIVITY_PAGE)
+    app = run_check(ACTIVITY_PAGE)
     app.selectbox(key=ACTIVITY_FOCUS).set_value("E08000025").run()
     app.button(key="chart_activity_coverage_districts_whole").click().run()
     assert not app.exception
@@ -391,7 +386,7 @@ def test_showing_the_whole_map_clears_the_local_authority() -> None:
 
 
 def test_an_activity_and_district_with_nothing_shows_an_empty_state_not_an_error() -> None:
-    app = run(ACTIVITY_PAGE)
+    app = run_check(ACTIVITY_PAGE)
     app.selectbox(key=ACTIVITY_FOCUS).set_value("E06000057").run()  # Northumberland
     app.selectbox(key=ACTIVITY_FILTER).set_value("Football").run()
     assert not app.exception
@@ -410,8 +405,8 @@ def test_schema_compliance_page_has_two_tabs_each_with_a_chart_and_a_table(name:
     """
     from stewards.monitors.registry import get_monitor
 
-    monitor = get_monitor(MONITOR_IDS[name])
-    app = run(name)
+    monitor = get_monitor(name)
+    app = run_check(name)
     assert [frame.key for frame in app.dataframe] == [
         f"table_{monitor.id}",
         f"properties_{monitor.id}",
@@ -430,7 +425,7 @@ def test_schema_compliance_table_carries_every_declared_column() -> None:
     from fixture_loader import load_sample
     from stewards.monitors.registry import get_monitor
 
-    app = run("33_schema_compliance.py")
+    app = run_check("schema_compliance")
     frame = app.dataframe[0].value
     monitor = get_monitor("schema_compliance")
     assert list(frame.columns) == [c.label for c in monitor.columns]
@@ -438,7 +433,7 @@ def test_schema_compliance_table_carries_every_declared_column() -> None:
 
 
 def test_schema_compliance_verdict_filter_narrows_the_table_to_the_failing_feed() -> None:
-    app = run("33_schema_compliance.py")
+    app = run_check("schema_compliance")
     assert len(app.dataframe[0].value) == 15
     app.selectbox[0].set_value("fail").run()
     assert not app.exception
@@ -451,7 +446,7 @@ def test_schema_compliance_verdict_filter_narrows_the_table_to_the_failing_feed(
 
 def test_the_compliance_page_states_the_fleet_figures_not_the_filtered_ones() -> None:
     """The five figures describe every assessed feed; the caption describes the rows shown."""
-    app = run("33_schema_compliance.py")
+    app = run_check("schema_compliance")
     app.text_input[0].set_value("better").run()
     markdown = [m.value for m in app.markdown]
     text = text_of(app)
@@ -469,7 +464,7 @@ def test_the_properties_tab_states_the_fleet_figures_and_lists_every_property() 
     from stewards.monitors import schema_drift
 
     payload = load_sample("feed_custom_properties_properties")
-    app = run("33_schema_compliance.py")
+    app = run_check("schema_compliance")
     frame = app.dataframe[1].value
     assert list(frame.columns) == [col.label for col in schema_drift.PROPERTY_COLUMNS]
     assert len(frame) == len(payload["summary"]["property_breakdown"])
@@ -483,7 +478,7 @@ def test_the_properties_tab_states_the_fleet_figures_and_lists_every_property() 
 def test_the_join_carries_custom_property_counts_onto_the_quality_feeds() -> None:
     """A feed in both snapshots gets its count; a feed in only the quality one gets a real
     zero. A blank is reserved for the custom-property read having failed."""
-    app = run("33_schema_compliance.py")
+    app = run_check("schema_compliance")
     counts = list(app.dataframe[0].value["Custom properties"])
     assert sorted(count for count in counts if count) == [1, 6, 18]
     assert counts.count(0) == 12
@@ -499,7 +494,9 @@ def test_overview_shows_four_fleet_metrics_and_a_tile_per_monitor() -> None:
     from stewards.monitors.registry import MONITOR_REGISTRY
 
     app = run("00_overview.py")
-    assert not app.button  # tiles use page links
+    # One Open button per tile: several checks share a page, so only a button can say
+    # which of them to open.
+    assert [b.key for b in app.button] == [f"open_{m.id}" for m in MONITOR_REGISTRY]
     text = text_of(app)
     for monitor in MONITOR_REGISTRY:
         assert monitor.name in text
@@ -849,3 +846,29 @@ def test_kpi_page_states_its_snapshot_and_offers_downloads() -> None:
     assert "daily batch" in text
     assert [tab.label for tab in app.tabs] == ["KPIs", "Critical measures"]
     assert any("measures not tracked yet" in e.label for e in app.expander)
+
+
+def test_the_section_switch_changes_which_check_is_shown() -> None:
+    """The three "is data arriving?" checks share a page; the switch moves between them."""
+    app = run_check("dataset_stall")
+    assert "Dataset-wide stalls" in text_of(app)
+    switch = app.segmented_control[0]
+    # A label carries its count where the run read one, so match on the name it opens with.
+    names = ["Dataset-wide stalls", "Single-feed stalls", "Feed ingestion errors"]
+    for option, name in zip(switch.options, names, strict=True):
+        assert option.startswith(name)
+    app = switch.set_value(switch.options[2]).run()
+    assert not app.exception, [e.value for e in app.exception]
+    assert "Feed ingestion errors" in text_of(app)
+
+
+def test_a_section_with_no_link_opens_on_its_first_check() -> None:
+    app = run("20_data_sound.py")
+    assert not app.exception
+    assert get_monitor("dataset_orphaned_children").name in text_of(app)
+
+
+def test_the_check_parameter_is_consumed_so_the_switch_owns_the_choice() -> None:
+    """Left in the URL it would undo the next press of the switch."""
+    app = run_check("single_feed_stall")
+    assert CHECK_PARAM not in app.query_params

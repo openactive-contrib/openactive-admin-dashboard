@@ -195,9 +195,12 @@ def render_tile(tile: Tile) -> None:
             horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"
         ):
             st.markdown(f":{colour}[●] :gray[{tile.note}]")
-            page = nav.page_for(tile.monitor.id)
-            if page is not None:
-                st.page_link(page, label="Open")
+            # A button, not a page link: several checks share a page, and only
+            # `switch_to` can say which of them to open.
+            if nav.page_for(tile.monitor.id) is not None and st.button(
+                "Open", key=f"open_{tile.monitor.id}", type="tertiary"
+            ):
+                nav.switch_to(tile.monitor.id)
 
 
 def render_overview_page() -> None:

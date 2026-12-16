@@ -39,6 +39,16 @@ class Group(StrEnum):
     COVERAGE = "What do we cover?"
 
 
+#: The view module that serves each section. Registry order inside a section is the order
+#: its switch offers the checks in.
+GROUP_PAGES: Mapping[Group, str] = {
+    Group.AVAILABILITY: "views/10_data_arriving.py",
+    Group.CONTENT: "views/20_data_sound.py",
+    Group.QUALITY: "views/30_data_quality.py",
+    Group.COVERAGE: "views/40_coverage.py",
+}
+
+
 class Source(StrEnum):
     """Which logical read backs a monitor, and therefore which page renders it.
 
@@ -250,7 +260,6 @@ class Monitor:
     extras: tuple[str, ...] = ()
     schedule: str = "daily 04:00 UTC"
     query: str = ""
-    page: str = ""
     kpi_labels: tuple[str, str, str] = field(
         default=("", "publishers affected", "past threshold")
     )
@@ -258,6 +267,15 @@ class Monitor:
     def __post_init__(self) -> None:
         if not self.columns:
             raise ValueError(f"monitor {self.id} declares no columns")
+
+    @property
+    def page(self) -> str:
+        """The view module that serves this check: its section's page.
+
+        A section is one page with a switch across its checks, so the nine checks share
+        four modules. Adding a check to a section that exists adds no page at all.
+        """
+        return GROUP_PAGES[self.group]
 
     @property
     def crumb(self) -> str:
@@ -353,7 +371,6 @@ DATASET_STALL = Monitor(
         ("Endpoint", "detail.dataset_url"),
     ),
     query="monitor_dataset_stall_v1",
-    page="views/10_dataset_stalls.py",
     kpi_labels=("datasets frozen", "publishers affected", "past threshold"),
 )
 
@@ -390,7 +407,6 @@ SINGLE_FEED_STALL = Monitor(
         FilterSpec("status", "Status"),
     ),
     query="monitor_single_feed_stall_v2",
-    page="views/11_single_feed_stalls.py",
     kpi_labels=("feeds stalled", "publishers affected", "past threshold"),
 )
 
@@ -433,7 +449,6 @@ FEED_INGESTION_ERROR = Monitor(
     ),
     schedule="daily 04:00 UTC · suppress 1 day",
     query="monitor_feed_ingestion_error_v1",
-    page="views/12_feed_ingestion_errors.py",
     kpi_labels=("feeds failing ingestion", "publishers affected", "past threshold"),
 )
 
@@ -510,7 +525,6 @@ DATASET_ORPHANED_CHILDREN = Monitor(
     ),
     schedule="daily 04:00 UTC",
     query="monitor_dataset_orphaned_children_v1",
-    page="views/22_dataset_orphaned_children.py",
     kpi_labels=("orphaned children", "publishers affected", "datasets flagged"),
 )
 
@@ -596,7 +610,6 @@ DATASET_FUTURE_DECLINE = Monitor(
         ("Drop (%)", "detail.drop_percent"),
     ),
     query="monitor_dataset_future_decline_v1",
-    page="views/23_dataset_future_decline.py",
     kpi_labels=("datasets declining", "publishers affected", "past threshold"),
 )
 
@@ -667,7 +680,6 @@ FEED_QUALITY = Monitor(
     summary_field="feed_name",
     schedule="nightly assessment",
     query="monitor_feed_quality_v1",
-    page="views/30_feed_quality.py",
     kpi_labels=("average quality score", "feeds scored", "feeds with errors"),
 )
 
@@ -741,7 +753,6 @@ ACTIVE_PLACES_COVERAGE = Monitor(
     summary_field="site_name",
     schedule="daily · England, excluding Slot",
     query="active_places_coverage_v1",
-    page="views/31_active_places_coverage.py",
 )
 
 
@@ -787,7 +798,6 @@ ACTIVITY_COVERAGE = Monitor(
     summary_field="district_name",
     schedule="daily snapshot · UK",
     query="activity_coverage_v1",
-    page="views/33_activity_coverage.py",
 )
 
 SCHEMA_COMPLIANCE = Monitor(
@@ -902,7 +912,6 @@ SCHEMA_COMPLIANCE = Monitor(
     summary_field="feed_name",
     schedule="nightly assessment",
     query="monitor_feed_quality_v1 + monitor_feed_custom_properties_v1",
-    page="views/33_schema_compliance.py",
 )
 
 

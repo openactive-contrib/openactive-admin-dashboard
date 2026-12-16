@@ -27,7 +27,7 @@ so adding a dashboard is a declaration plus data, not a page build.
 |---|---|
 | `src/stewards/monitors/registry.py` | one `Monitor(...)`, appended to `MONITOR_REGISTRY` |
 | `src/stewards/api/models.py` | a `DetailModel` subclass — only if the monitor has `detail` fields |
-| `src/stewards/views/NN_<name>.py` | three-line page stub, no logic |
+| `src/stewards/views/NN_<name>.py` | only if the monitor opens a new sidebar section; otherwise it joins an existing section page's switch |
 | `src/stewards/api/sample_data/<id>_incidents.json` | happy-path payload, also the test fixture |
 | `src/stewards/api/sample_data/<id>_trend.json` | ~30 snapshot points |
 | `src/stewards/api/sample_data/summary.json` | append a `MonitorCount` for the new id (this is what makes the home-page card and sidebar badge real) |

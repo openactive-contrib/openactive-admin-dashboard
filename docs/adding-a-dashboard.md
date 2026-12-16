@@ -27,7 +27,6 @@ data. The complete file list, for any new monitor:
 | File | Change |
 |---|---|
 | `src/stewards/monitors/registry.py` | one `Monitor(...)` entry, appended to `MONITOR_REGISTRY` — the whole declaration |
-| `src/stewards/views/NN_<name>.py` | three-line page stub |
 | `src/stewards/api/sample_data/<id>_incidents.json` | new: payload for sample-data mode, and the test fixture |
 | `src/stewards/api/sample_data/<id>_trend.json` | new: 30-snapshot series for the chart |
 | `src/stewards/api/sample_data/summary.json` | append a `MonitorCount` for the new id — this is what makes the home-page card and the sidebar badge real |
@@ -163,7 +162,7 @@ Settle these before writing anything. Every one of them is a field on the regist
 | Threshold help | `threshold_help` | Help text on that toggle. The default names the day count, which only makes sense for a monitor whose incidents have an age. |
 | Schedule | `schedule` | Free text shown as a meta chip, e.g. `daily 04:00 UTC · suppress 1 day`. |
 | Query name | `query` | The BigQuery/API query identifier, shown in the page footer for provenance. |
-| Page module | `page` | `views/NN_<name>.py`, relative to `src/stewards/`. |
+| Page module | *(none)* | Not declared. `Monitor.page` is a property: the view module of the section the monitor's `group` names, from `registry.GROUP_PAGES`. |
 
 `Monitor.extras` also exists but is not consumed by any component today. Leave it empty.
 
@@ -590,7 +589,6 @@ ZERO_FUTURE = Monitor(
         FilterSpec("status", "Status"),
     ),
     query="monitor_zero_future_v1",
-    page="views/20_zero_future.py",
     kpi_labels=("feeds at zero", "publishers affected", "past threshold"),
 )
 
@@ -622,15 +620,25 @@ detail field the API has not started sending yet renders as an em dash instead o
 This is the only edit to a shared module that adding a monitor may make, and it is purely
 additive.
 
-## 5. Page stub
+## 5. The page: usually nothing to write
 
-`src/stewards/views/20_zero_future.py`, three lines, no logic:
+A sidebar row is a **section**, not a check. Each section asks one question, and the checks
+inside it answer it from different angles, so they share one page with a switch across them:
+`components/group_page.py` over the Streamlit-free `monitors/sections.py`. `registry.GROUP_PAGES`
+maps a `Group` to its view module, and `Monitor.page` reads that mapping.
+
+So a monitor joining a section that already exists writes **no page at all**. Declaring
+`group=Group.CONTENT` puts it on "Is the data sound?", one more option on that page's switch,
+with its count on the label.
+
+A monitor that needs a **new** section adds a `Group` member, a `GROUP_PAGES` entry, and a
+four-line view module:
 
 ```python
-from stewards.components.monitor_page import render_monitor_page
-from stewards.monitors.registry import get_monitor
+from stewards.components.group_page import render_group_page
+from stewards.monitors.registry import Group
 
-render_monitor_page(get_monitor("zero_future"))
+render_group_page(Group.CONTENT)
 ```
 
 Conventions that matter:
@@ -639,10 +647,11 @@ Conventions that matter:
   `app.py` switches Streamlit into v1 multipage mode, where every page file becomes its own
   entrypoint — a deep link would then run the page script directly and bypass the auth gate.
   `tests/smoke/test_pages.py` guards this.
-- The numeric prefix is stripped from the route: `views/20_zero_future.py` serves
-  `/zero_future`.
-- Prefix ranges follow the sidebar groups: `00–09` cross-cutting (overview, publisher notification list),
-  `10s` availability, `20s` content, `30s` coverage and quality. Leave gaps.
+- The numeric prefix is stripped from the route: `views/20_data_sound.py` serves
+  `/data_sound`. A link to one check adds `?check=<id>`, which the page consumes on arrival;
+  `alerts/slack.page_url` builds exactly that.
+- Prefix ranges keep the sidebar order: `00–09` cross-cutting (overview, publisher
+  notification list), then one per section. Leave gaps.
 
 ## 6. The email draft, if the default sentence is not good enough
 
@@ -919,9 +928,10 @@ this site.
 
 ## Checklist
 
-- [ ] registry entry appended to `MONITOR_REGISTRY`, page module path correct
+- [ ] registry entry appended to `MONITOR_REGISTRY`, `group` naming the right section
 - [ ] detail model added to `api/models.py` if the monitor has detail fields
-- [ ] three-line page stub in `views/`, numeric prefix matching its group range
+- [ ] a view module only if the monitor opens a new section (otherwise none: it joins an
+      existing section page's switch)
 - [ ] `<id>_incidents.json` and `<id>_trend.json` in `tests/fixtures/`, with a past-threshold
       row, a below-threshold row, an exactly-at-threshold row and a null optional field
       (a quality monitor ships `<id>_quality.json`; a coverage monitor ships
