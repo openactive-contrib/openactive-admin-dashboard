@@ -454,19 +454,11 @@ def test_the_sidebar_shows_an_icon_per_row_and_a_dot_where_attention_is_needed()
     assert "-badge[" not in " ".join(m.value for m in app.markdown)
 
 
-def test_documentation_links_out_to_the_pages_site() -> None:
-    """`external` is the flag Streamlit renders as target="_blank", so the docs open in a
-    new tab instead of navigating away from the dashboard."""
-    from stewards.config import get_settings
-
+def test_no_sidebar_row_opens_a_new_tab() -> None:
+    """Every row is an in-app page now. The runbooks link moved onto the Documentation
+    page, where `test_the_documentation_page_links_out_to_the_runbooks` covers it."""
     app = run(_sidebar_script)
-    links = {link.label: link for link in app.get("page_link")}
-    assert links["Documentation"].proto.external
-    assert links["Documentation"].proto.page == get_settings().docs_url
-    # Every other row is an in-app page, which must not open a new tab.
-    assert not any(
-        link.proto.external for label, link in links.items() if label != "Documentation"
-    )
+    assert not any(link.proto.external for link in app.get("page_link"))
 
 
 def _sidebar_without_badges_script() -> None:

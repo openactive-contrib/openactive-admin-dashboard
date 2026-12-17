@@ -18,7 +18,6 @@ import streamlit as st
 from streamlit.navigation.page import StreamlitPage
 
 from stewards.components import theme
-from stewards.config import get_settings
 from stewards.monitors import sections
 from stewards.monitors.overview import NavBadge
 from stewards.monitors.registry import GROUP_PAGES, Group, Monitor, groups
@@ -50,11 +49,9 @@ MONITORS_SECTION = "Monitors"
 #: registry entry, no card on the overview and no count pill, so they are listed here.
 ECOSYSTEM_SECTION = "Ecosystem"
 
-#: The last section. Besides its in-app pages it carries the runbooks, which live on GitHub
-#: Pages, outside the app: `st.page_link` renders a URL as an external link, which opens in a
-#: new tab; the URL comes from `STEWARDS_DOCS_URL`.
+#: The last section. Its one page gathers the reference material: the runbooks, which live
+#: on GitHub Pages outside the app, and the example notebooks.
 REFERENCE_SECTION = "Reference"
-DOCS_LABEL = "Documentation"
 ICONS: Mapping[str, str] = {
     "overview": ":material/dashboard:",
     "publisher_notifications": ":material/outgoing_mail:",
@@ -64,7 +61,7 @@ ICONS: Mapping[str, str] = {
     "content": ":material/rule:",
     "quality": ":material/verified:",
     "coverage": ":material/map:",
-    "notebooks": ":material/science:",
+    "notebooks": ":material/menu_book:",
 }
 
 _pages: dict[str, StreamlitPage] = {}
@@ -128,7 +125,7 @@ def build_navigation() -> StreamlitPage:
         monitors_section.append((key, page))
     _sections[MONITORS_SECTION] = monitors_section
 
-    _pages["notebooks"] = st.Page(APP_DIR / NOTEBOOKS_PAGE, title="Notebooks")
+    _pages["notebooks"] = st.Page(APP_DIR / NOTEBOOKS_PAGE, title="Documentation")
     _sections[REFERENCE_SECTION] = [("notebooks", _pages["notebooks"])]
 
     return st.navigation(
@@ -184,12 +181,6 @@ def render_sidebar(counts: Mapping[str, NavBadge]) -> None:
                     tone = _row_tone(key, counts)
                     if tone is not None:
                         st.markdown(f":{theme.markdown_colour(tone)}[●]")
-            if section == REFERENCE_SECTION:
-                st.page_link(
-                    get_settings().docs_url,
-                    label=DOCS_LABEL,
-                    icon=":material/open_in_new:",
-                )
 
 
 def page_for(key: str) -> StreamlitPage | None:

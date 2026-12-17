@@ -681,14 +681,24 @@ def test_the_notebooks_page_links_each_notebook_to_colab() -> None:
         assert manifest.github_url(notebook) in links
 
 
-def test_the_sidebar_lists_the_notebooks_page_under_reference() -> None:
+def test_the_documentation_page_links_out_to_the_runbooks() -> None:
+    """`external` is the flag Streamlit renders as target="_blank", so the runbooks
+    open in a new tab instead of navigating away from the dashboard."""
+    from stewards.config import get_settings
+
+    app = run("90_notebooks.py")
+    links = {link.proto.label: link.proto for link in app.get("page_link")}
+    assert links["Runbooks and guides"].external
+    assert links["Runbooks and guides"].page == get_settings().docs_url
+
+
+def test_the_sidebar_lists_one_reference_row() -> None:
     app = AppTest.from_file(str(APP_FILE), default_timeout=60)
     app.run()
     assert not app.exception, [e.value for e in app.exception]
     sidebar = [element.proto for element in app.sidebar.get("page_link")]
-    labels = [link.label for link in sidebar]
-    assert labels[-2:] == ["Notebooks", "Documentation"]
-    assert sidebar[-2].page.endswith("notebooks")
+    assert [link.label for link in sidebar][-1:] == ["Documentation"]
+    assert sidebar[-1].page.endswith("notebooks")
 
 
 def test_the_sidebar_shows_that_the_notification_list_needs_attention() -> None:

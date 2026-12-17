@@ -22,8 +22,8 @@ responsible person, contact or date contacted, and it leaves the notes on a new 
 you.
 
 The cards above the table count rows by status: open, in progress, resolved and closed, plus
-the open or in progress rows never contacted. The sidebar pill beside the page counts the
-**Open** rows.
+the open or in progress rows never contacted. A red dot beside the page in the sidebar
+means at least one row is still **Open**.
 
 The **Publisher** name links to the publisher's dataset site and opens it in a new tab.
 **Created** is when the row was added, in UK time. The last column, **Problems (JSON)**, is

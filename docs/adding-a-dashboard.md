@@ -47,7 +47,7 @@ eight dashboards from becoming eight one-off pages.
 
 **Not every page is a monitor.** The sidebar's Ecosystem section holds pages about the
 ecosystem as a whole — Ecosystem over time is the first — which judge nothing: no incidents, no verdict, no
-home-page card and no count pill. Such a page is not a registry entry. It is a model, an
+home-page card and no count. Such a page is not a registry entry. It is a model, an
 endpoint in both URL shapes, a repository read, a Streamlit-free shaping module under
 `monitors/`, a page renderer under `components/`, a view stub, and one line in
 `nav.build_navigation` that lists it under `ECOSYSTEM_SECTION`. `monitors/ecosystem.py` and
@@ -95,7 +95,7 @@ keeps everything else:
 What is unchanged is everything the registry already drove: `columns` and `ColKind` format
 and RAG-shade the table exactly as they do an incident table, `filters` become the same
 selectboxes, `thresholds.py` supplies every tone, and the card's verdict is a `Health`, so
-the chip, the tone and the sidebar pill run through the code every other monitor uses. A
+the chip, the tone and the sidebar dot run through the code every other monitor uses. A
 column path on a quality, coverage or compliance row is a plain attribute name — `score`,
 `dataset_score`, `match_label` — because every figure such a row reports is on the row; there
 is no `detail.` or `part.` prefix to learn.
@@ -240,8 +240,8 @@ just written.
 
 **An endpoint a deployment has not built yet answers 404**, which becomes `ApiNotFound` and
 renders as "registered in the dashboard but its endpoint is not live in this deployment" on
-the page that needs it. The rest of the app is unaffected: the sidebar simply shows no count
-pills, and every other page still loads. Both shapes route all four reads, so shipping an
+the page that needs it. The rest of the app is unaffected: the switch labels simply carry no
+counts, and every other page still loads. Both shapes route all four reads, so shipping an
 endpoint is the only step — there is no app change to make afterwards.
 
 The token rides in an `Authorization: Bearer` header unless `STEWARDS_API_TOKEN_PARAM`
@@ -685,16 +685,17 @@ Both are automatic. No page code, no layout work:
 
 - `monitors/overview.build_tiles` emits one card per registry entry, in registry order, from
   the matching `/summary` monitor counts plus that monitor's trend series.
-- `monitors/overview.nav_badges` emits the sidebar count pill. A monitor with nothing open
-  gets no pill, so the sidebar shows only what needs attention.
+- `monitors/overview.nav_badges` emits the count on each section page's switch label, and
+  the dot on the section's sidebar row. A monitor with nothing open contributes neither,
+  so the sidebar shows only what needs attention.
 - Card state and tone come from `monitors/health.assess_monitor` over the daily series — see
-  "Card state" below. The sidebar pill reuses the same assessment over the same series, so
+  "Card state" below. The sidebar dot reuses the same assessment over the same series, so
   the two can never disagree.
 - The card's visualisation is whatever its `viz` declares. `Sparkline()` draws
   `MonitorCount.sparkline`, and fewer than two points draws nothing at all rather than an
   empty axis. `Gauge(benchmark=…)` draws this snapshot's figure against that benchmark.
-- The sidebar pill abbreviates a count of 10,000 or more (`784,293` → `784k`), because it is
-  a pill; the exact figure is on the card.
+- The switch label abbreviates a count of 10,000 or more (`784,293` → `784k`), because it is
+  a label; the exact figure is on the card.
 
 ### Card state
 
@@ -745,7 +746,7 @@ both the drawing and the verdict:
   says whether the figure is above or below the reference. Past twice the benchmark the bar
   clamps; the caption still states the real multiple.
 - `assess_benchmark` returns the same `Health` the trend arithmetic returns, so the chip, the
-  tone and the sidebar pill are produced by exactly the code they always were. Bands are
+  tone and the sidebar dot are produced by exactly the code they always were. Bands are
   multiples of the benchmark: above `critical_ratio` is critical, above `warn_ratio` is a
   warning, at or below it is healthy.
 - `movement` is always `UNKNOWN` and `points` stays zero. One number carries a level and says
@@ -766,8 +767,8 @@ visualisation is one variant in `monitors/tile_viz.py`, one builder returning
 
 A snapshot monitor has no `/summary` entry at all, so there is no count for a card to read
 and no sparkline for it to draw. It declares `viz=Facts()` and hands the whole card over
-ready-made as an `overview.TileCard` — headline, supporting figures, note, sidebar pill and
-verdict — from its own shaping module's `tile_card`. The three non-incident reads all take
+ready-made as an `overview.TileCard` — headline, supporting figures, note, sidebar dot and
+count, and verdict — from its own shaping module's `tile_card`. The three non-incident reads all take
 this path, and `overview_page.tile_cards` collects them, one branch per source.
 
 The verdict is still a `Health`, so the chip and the tone run through unchanged code. What
@@ -923,8 +924,8 @@ project ≥ 80%. Add a regression test with the offending payload whenever you f
 A dashboard reports what is broken; a runbook says what to do about it. Add
 `docs/<name>-runbook.md` covering detection, triage sequence, what to tell the publisher and
 when to escalate, and link it from `docs/index.md`. Runbooks are not in the app: they live
-here and are published to GitHub Pages, and the sidebar's Documentation row links out to
-this site.
+here and are published to GitHub Pages, and the Documentation page in the app links out
+to this site.
 
 ## Checklist
 

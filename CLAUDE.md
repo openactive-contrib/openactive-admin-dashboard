@@ -33,7 +33,7 @@ a snapshot of every feed's nightly quality assessment with a fleet-wide `summary
 beside the rows and no history at all. `active_places_coverage` reads two live endpoints —
 `/admin/active-places-coverage` for the run's figures and `/admin/active-places-site-mappings`
 for the ~10k site-venue pairs behind them, paginated — with no history either and no
-`/summary` entry, so it supplies its whole card itself and carries no sidebar pill. Its page
+`/summary` entry, so it supplies its whole card itself and carries no count on its switch label. Its page
 draws a choropleth of `coverage_by_local_authority` below the region chart, and fetches the
 pairs only when the steward presses "Load site-venue pairs" (a session flag keeps them through
 filter reruns).
@@ -121,7 +121,7 @@ summary, and the month is still captured. `metrics/backfill.py` recovers
 
 The sidebar's **Ecosystem** section (between Overview and Monitors) holds pages about the
 ecosystem as a whole rather than faults in it. They are **not monitors**: no registry entry, no
-overview card and no count pill, so `nav.build_navigation` lists them itself. Its one page today
+overview card and no count, so `nav.build_navigation` lists them itself. Its one page today
 is Ecosystem over time (`views/05_ecosystem_growth.py`, `components/ecosystem_page.py` over the
 Streamlit-free `monitors/ecosystem.py`), which reads `/admin/ecosystem-growth-trend?as_of=`
 (`repository.fetch_ecosystem_growth`): one row per calendar month, the current one flagged
@@ -134,8 +134,9 @@ an empty one "None this month".
 
 Also built out: the overview and the publisher notification list. Runbooks are **not** in
 the app: they live in `docs/` and are published to GitHub Pages by
-`.github/workflows/pages.yml`. The sidebar's Documentation row is an external
-`st.page_link` to `STEWARDS_DOCS_URL`, which opens in a new tab.
+`.github/workflows/pages.yml`. The sidebar's Documentation row opens an in-app page
+that links out to `STEWARDS_DOCS_URL` in a new tab, with the example notebooks below
+it.
 
 Example notebooks live in `notebooks/` at the repository root and open in free Google Colab
 from GitHub. `notebooks/notebooks.yaml` lists them; the Reference → Notebooks page
@@ -206,7 +207,7 @@ src/stewards/
                              and the count on each switch label. Streamlit-free
   monitors/publisher_notifications.py
                              the notification list: alert rule, table, filters, KPIs,
-                             edit validation, sidebar pill
+                             edit validation, sidebar dot
   monitors/trend.py          30-snapshot series
   monitors/email_draft.py    the publisher email drafts (one incident, or one publisher)
   monitors/ecosystem.py      the ecosystem growth series -> monthly table and chart
@@ -342,7 +343,7 @@ and its page puts the snapshot's own figures and charts where the KPIs and the t
 would be.
 Everything the registry already drove is unchanged: `columns` and `ColKind` format and
 RAG-shade the table identically, `filters` become the same selectboxes, and the card's verdict
-is a `Health`, so the chip, the tone and the sidebar pill run through untouched code. A
+is a `Health`, so the chip, the tone and the sidebar dot run through untouched code. A
 quality, coverage or compliance column path is a plain attribute name (`score`, `dataset_score`,
 `match_label`) — there is no `detail.` or `part.` prefix on such a row.
 `tests/unit/test_registry.py` is parametrised over all five kinds and skips the checks that
@@ -373,7 +374,7 @@ path for it.
 A monitor whose figure `/summary` does not describe at all is the other exception:
 `viz=Facts()` says the card draws no chart and reads no count, and the monitor hands the whole
 card over ready-made as an `overview.TileCard` — headline, a few supporting figures, the note,
-the sidebar pill and the verdict. Four monitors do this today.
+the sidebar dot and count, and the verdict. Four monitors do this today.
 `monitors.quality.assess_quality` produces `feed_quality`'s `Health` from the fleet average
 score on the same bands `thresholds.score_tone` shades the Score column with, so the card and
 the table cannot tell different stories. `monitors.coverage.assess_coverage` makes the other
@@ -392,7 +393,7 @@ per source.
 
 A monitor with **no series at all** is the other exception: `viz=Gauge(benchmark=…)` makes
 `monitors/gauge.assess_benchmark` produce the verdict from that benchmark instead, returning
-the same `Health` type so the chip, tone and sidebar pill run through unchanged code. Its
+the same `Health` type so the chip, tone and sidebar dot run through unchanged code. Its
 `movement` is always unknown and its `points` zero, so the card claims no trend it cannot
 support. `docs/adding-a-dashboard.md` §7 "Card state" is the full account.
 
@@ -487,9 +488,9 @@ uv run mypy src
 - **A sidebar row is a section, not a check.** Each section is named for the question it
   answers (`Group`), and the checks inside it share one page with a switch across them:
   `components/group_page.py` over `monitors/sections.py`, with `registry.GROUP_PAGES`
-  mapping a `Group` to its view module and `Monitor.page` reading that mapping. The counts 
-  ride on the switch labels, so a section row carries no number: one number over several 
-  checks could only be a total. It carries a dot instead, coloured by the worst state among 
+  mapping a `Group` to its view module and `Monitor.page` reading that mapping. The counts
+  ride on the switch labels, so a section row carries no number: one number over several
+  checks could only be a total. It carries a dot instead, coloured by the worst state among
   its checks (`sections.attention`). `nav.switch_to` remembers which check to open, so an 
   overview tile still links to one by id.
 - Streamlit's built-in sidebar nav takes a plain-text label, so it is hidden

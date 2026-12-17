@@ -1,7 +1,8 @@
-"""The Notebooks page: the notebooks from `notebooks/notebooks.yaml`, one row each.
+"""The Documentation page: the runbooks, then the notebooks from `notebooks/notebooks.yaml`.
 
 Not a data page — nothing here reads the API, so the header names the manifest rather than a
-snapshot. Each row links out to Colab, which opens the notebook from GitHub in a new tab.
+snapshot. The runbooks live on GitHub Pages outside the app, so that link opens a new tab;
+each notebook row links out to Colab, which opens it from GitHub in a new tab too.
 """
 
 from __future__ import annotations
@@ -13,10 +14,11 @@ import streamlit as st
 from stewards import notebooks
 from stewards.components import layout
 from stewards.components.surface import card
+from stewards.config import get_settings
 from stewards.notebooks import ManifestError, Notebook, NotebookManifest
 
 CRUMB = "Reference"
-TITLE = "Notebooks"
+TITLE = "Documentation"
 SOURCE = f"`{notebooks.NOTEBOOKS_DIR_NAME}/{notebooks.MANIFEST_PATH.name}` · Google Colab"
 
 COLAB_ICON = ":material/play_circle:"
@@ -34,6 +36,13 @@ def render_notebooks_page(path: Path = notebooks.MANIFEST_PATH) -> None:
         return
 
     layout.render_reference_header(CRUMB, TITLE, SOURCE)
+    with card("runbooks"):
+        st.page_link(
+            get_settings().docs_url,
+            label="Runbooks and guides",
+            icon=":material/open_in_new:",
+        )
+        st.caption("What to do when a check goes red, how the batch jobs work, and how to add a ")
     with card("blurb_notebooks"):
         st.markdown(
             "Notebooks for ad-hoc data analysis. See the "
