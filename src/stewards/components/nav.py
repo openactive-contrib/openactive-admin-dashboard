@@ -18,7 +18,7 @@ import streamlit as st
 from streamlit.navigation.page import StreamlitPage
 
 from stewards.components import theme
-from stewards.monitors import sections
+from stewards.monitors import sections, view_mode
 from stewards.monitors.overview import NavBadge
 from stewards.monitors.registry import GROUP_PAGES, Group, Monitor, groups
 from stewards.monitors.thresholds import Tone
@@ -52,6 +52,11 @@ ECOSYSTEM_SECTION = "Ecosystem"
 #: The last section. Its one page gathers the reference material: the runbooks, which live
 #: on GitHub Pages outside the app, and the example notebooks.
 REFERENCE_SECTION = "Reference"
+
+#: The view switch's label. Hidden on screen, but screen readers annonce it and Streamlit
+#: uses it to tell this control apart from any other on the page.
+VIEW_LABEL = "How much to show"
+
 ICONS: Mapping[str, str] = {
     "overview": ":material/dashboard:",
     "publisher_notifications": ":material/outgoing_mail:",
@@ -159,7 +164,7 @@ def _row_tone(key: str, counts: Mapping[str, NavBadge]) -> Tone | None:
 
 
 def render_sidebar(counts: Mapping[str, NavBadge]) -> None:
-    """The grouped sidebar: logo, section heading, page link, count pill.
+    """The grouped sidebar: logo, section heading, page link, dot.
 
     A section row carries no number: its checks share the row, so one number there could
     only be a total. The counts go on the section page's switch instead, one per check.
@@ -168,6 +173,16 @@ def render_sidebar(counts: Mapping[str, NavBadge]) -> None:
     _badges.update(counts)
     render_logo()
     with st.sidebar:
+        # Keyed on the module's own state key, so Streamlit does the remembering and the
+        # choice survives moving between pages.
+        st.segmented_control(
+            VIEW_LABEL,
+            view_mode.options(),
+            default=view_mode.DEFAULT.value,
+            key=view_mode.STATE_KEY,
+            label_visibility="collapsed",
+            width="stretch",
+        )
         for section, items in _sections.items():
             st.caption(section.upper())
             for key, page in items:
@@ -181,6 +196,15 @@ def render_sidebar(counts: Mapping[str, NavBadge]) -> None:
                     tone = _row_tone(key, counts)
                     if tone is not None:
                         st.markdown(f":{theme.markdown_colour(tone)}[●]")
+
+
+def view() -> view_mode.ViewMode:
+    """How much of a page to draw, as the sidebar switch has it.
+
+    The pages call this rather than reading session state, so the key stays in one place
+    and a page that runs before the sidebar still gets a sensible answer.
+    """
+    return view_mode.chosen(st.session_state.get(view_mode.STATE_KEY))
 
 
 def page_for(key: str) -> StreamlitPage | None:

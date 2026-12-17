@@ -25,6 +25,7 @@ from stewards.api.models import (
     Summary,
     SummaryResponse,
 )
+from stewards.monitors.view_mode import STATE_KEY, ViewMode, chosen
 
 SNAPSHOT = date(2026, 8, 21)
 
@@ -416,6 +417,7 @@ def _sidebar_script() -> None:
     )
     # The section pages read the same counts back, to put on their switches.
     assert nav.badges()["single_feed_stall"].text == "23"
+    assert nav.view() is not None
 
 
 def _amber_sidebar_script() -> None:
@@ -431,6 +433,25 @@ def test_a_section_with_only_warnings_shows_an_amber_dot() -> None:
     app = run(_amber_sidebar_script)
     dots = [m.value for m in app.markdown if m.value.endswith("[●]")]
     assert dots == [":orange[●]"]
+
+
+def test_the_sidebar_offers_both_views_and_opens_on_summary() -> None:
+    app = run(_sidebar_script)
+    switch = app.sidebar.segmented_control[0]
+    assert list(switch.options) == ["Summary", "Full"]
+    assert switch.value == "Summary"
+
+
+def test_choosing_full_is_what_the_pages_read_back() -> None:
+    """The switch owns the choice; `nav.view` is how a page asks what it was."""
+    app = run(_sidebar_script)
+    app.sidebar.segmented_control[0].set_value("Full").run()
+    assert app.session_state[STATE_KEY] == "Full"
+
+
+def test_a_page_with_no_sidebar_yet_gets_the_default() -> None:
+    """A page renderer called on its own — as the page smoke tests do — has no switch."""
+    assert chosen(None) is ViewMode.SUMMARY
 
 
 def test_the_sidebar_shows_an_icon_per_row_and_a_dot_where_attention_is_needed() -> None:
