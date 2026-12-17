@@ -42,7 +42,10 @@ def render_notebooks_page(path: Path = notebooks.MANIFEST_PATH) -> None:
             label="Runbooks and guides",
             icon=":material/open_in_new:",
         )
-        st.caption("What to do when a check goes red, how the batch jobs work, and how to add a ")
+        st.caption(
+            "What to do when a check goes red, how the batch jobs work, and how to add a "
+            "dashboard. Opens in a new tab."
+        )
     with card("blurb_notebooks"):
         st.markdown(
             "Notebooks for ad-hoc data analysis. See the "
