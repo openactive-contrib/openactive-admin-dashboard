@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from stewards.api.models import MonitorCount, Summary, TrendPoint
 from stewards.monitors.gauge import assess_benchmark, gauge_caption
 from stewards.monitors.health import Health, HealthState, Movement, assess_monitor
-from stewards.monitors.registry import MONITOR_REGISTRY, Monitor, Severity
+from stewards.monitors.registry import MONITOR_REGISTRY, Group, Monitor, Severity
 from stewards.monitors.thresholds import Tone
 from stewards.monitors.tile_viz import Gauge
 from stewards.monitors.transforms import EMPTY
@@ -314,3 +314,16 @@ def sidebar_counts(summary: Summary) -> dict[str, int]:
     A monitor whose count the API did not report is left out: there is no number to show.
     """
     return {m.monitor_id: m.count for m in summary.monitors if m.count is not None}
+
+
+def group_tiles(tiles: Sequence[Tile]) -> tuple[tuple[Group, tuple[Tile, ...]], ...]:
+    """Tiles under the question their monitor answers, in registry order.
+
+    The same four questions the sidebar uses, so someone who learns the front page already
+    knows where to look for a check. A question no monitor answers is left out rather than
+    drawn with nothing under it.
+    """
+    grouped: dict[Group, list[Tile]] = {}
+    for tile in tiles:
+        grouped.setdefault(tile.monitor.group, []).append(tile)
+    return tuple((group, tuple(items)) for group, items in grouped.items())

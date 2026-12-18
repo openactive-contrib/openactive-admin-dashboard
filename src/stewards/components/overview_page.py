@@ -19,6 +19,7 @@ from stewards.monitors.overview import (
     Tile,
     build_tiles,
     format_count,
+    group_tiles,
 )
 from stewards.monitors.registry import Source, monitor_ids
 from stewards.monitors.thresholds import Tone
@@ -172,7 +173,6 @@ def render_tile(tile: Tile) -> None:
         ):
             st.markdown(f"**{tile.monitor.name}**")
             st.badge(tile.state_label.upper(), color=colour)
-        st.caption(tile.monitor.group.value)
 
         count_col, spark_col = st.columns([1, 1], vertical_alignment="center")
         with count_col:
@@ -235,16 +235,30 @@ def render_overview_page() -> None:
 
     render_fleet_kpis(summary, notifications)
 
+    # Two of the three figures above are the notification list's own, so the page says
+    # where to act on them rather than leaving them as something to read.
+    notification_list = nav.page_for("publisher_notifications")
+    if notification_list is not None:
+        st.page_link(
+            notification_list,
+            label="Open the notification list",
+            icon=":material/arrow_forward:",
+        )
+
     with st.container(horizontal=True, vertical_alignment="bottom"):
         st.markdown("**Monitors**")
         st.caption(
             f"{len(tiles)} registered · monitors register themselves here as their API "
             "endpoints go live"
         )
-    for start in range(0, len(tiles), TILES_PER_ROW):
-        row = tiles[start : start + TILES_PER_ROW]
-        for column, tile in zip(st.columns(TILES_PER_ROW), row, strict=False):
-            with column:
-                render_tile(tile)
+    # Grouped by the question each answers, in the sidebar's own order, so the front page
+    # and the sidebar are one map of the system rather than two.
+    for group, group_tiles_ in group_tiles(tiles):
+        st.caption(group.value.upper())
+        for start in range(0, len(group_tiles_), TILES_PER_ROW):
+            row = group_tiles_[start : start + TILES_PER_ROW]
+            for column, tile in zip(st.columns(TILES_PER_ROW), row, strict=False):
+                with column:
+                    render_tile(tile)
 
     layout.render_footer("view_monitor_overview")

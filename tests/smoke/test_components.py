@@ -1890,3 +1890,11 @@ def test_opening_a_tile_lands_on_that_check() -> None:
     app = run(_open_tile_script)
     app.button(key="open_schema_compliance").click().run()
     assert "chosen=schema_compliance" in [m.value for m in app.markdown]
+
+
+def test_the_overview_routes_into_the_notification_list() -> None:
+    """Two of its three figures are that list's own, so the page says where to act."""
+    app = run(_open_tile_script)
+    links = {link.proto.label: link.proto for link in app.get("page_link")}
+    assert "Open the notification list" in links
+    assert links["Open the notification list"].page.endswith("publisher_notifications")

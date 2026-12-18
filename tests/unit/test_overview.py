@@ -17,6 +17,7 @@ from stewards.monitors.overview import (
     format_badge,
     format_count,
     format_delta,
+    group_tiles,
     monitor_health,
     nav_badges,
     series_from_counts,
@@ -26,7 +27,7 @@ from stewards.monitors.overview import (
     tile_note,
     tile_state,
 )
-from stewards.monitors.registry import MONITOR_REGISTRY, Severity, get_monitor
+from stewards.monitors.registry import MONITOR_REGISTRY, Group, Severity, get_monitor
 from stewards.monitors.thresholds import Tone
 from stewards.monitors.tile_viz import Gauge, Sparkline
 
@@ -571,3 +572,38 @@ def test_a_card_with_nothing_to_report_gets_no_pill(summary: SummaryResponse) ->
     assert QUALITY_ID not in nav_badges(
         summary.data, {}, {QUALITY_ID: quality_card(badge=None)}
     )
+
+
+# --- the front page's grouping -------------------------------------------------------------
+
+
+def test_every_tile_lands_under_the_question_its_monitor_answers(
+    summary: SummaryResponse,
+) -> None:
+    grouped = group_tiles(build_tiles(summary.data))
+    for group, tiles in grouped:
+        assert tiles
+        assert all(tile.monitor.group is group for tile in tiles)
+
+
+def test_the_groups_come_in_registry_order(summary: SummaryResponse) -> None:
+    """The sidebar's order, so the two read as one map rather than two."""
+    grouped = group_tiles(build_tiles(summary.data))
+    seen = [group for group, _ in grouped]
+    expected = list(dict.fromkeys(monitor.group for monitor in MONITOR_REGISTRY))
+    assert seen == expected
+
+
+def test_no_tile_is_lost_or_repeated(summary: SummaryResponse) -> None:
+    tiles = build_tiles(summary.data)
+    flattened = [tile for _, group in group_tiles(tiles) for tile in group]
+    assert flattened == list(tiles)
+
+
+def test_a_question_nothing_answers_is_left_out(summary: SummaryResponse) -> None:
+    """Group.OVERVIEW holds no monitors, so it must not appear as an empty heading."""
+    assert Group.OVERVIEW not in [group for group, _ in group_tiles(build_tiles(summary.data))]
+
+
+def test_no_tiles_at_all_gives_no_groups() -> None:
+    assert group_tiles([]) == ()
