@@ -20,6 +20,7 @@ from stewards.config import DEFAULT_JIRA_QUEUE_URL
 from stewards.monitors.publisher_notifications import PUBLISHER_LINK_TEXT
 from stewards.monitors.registry import Source, get_monitor, monitor_ids
 from stewards.monitors.sections import CHECK_PARAM
+from stewards.monitors.view_mode import STATE_KEY, ViewMode
 
 VIEWS_DIR = Path(__file__).resolve().parents[2] / "src" / "stewards" / "views"
 
@@ -49,9 +50,23 @@ COVERAGE_PAGES = list(monitor_ids(Source.COVERAGE))
 
 SCHEMA_COMPLIANCE_PAGES = list(monitor_ids(Source.SCHEMA_COMPLIANCE))
 
+ACTIVITY_COVERAGE_PAGES = list(monitor_ids(Source.ACTIVITY_COVERAGE))
 
-def run(name: str, check: str | None = None) -> AppTest:
+#: Every check whose page is a snapshot rather than an incident queue. Their tables
+#: differ in shape, so Summary is asserted on them by what it leaves out.
+SNAPSHOT_PAGES = [
+    *QUALITY_PAGES,
+    *COVERAGE_PAGES,
+    *SCHEMA_COMPLIANCE_PAGES,
+    *ACTIVITY_COVERAGE_PAGES,
+]
+
+
+def run(name: str, check: str | None = None, view: str = ViewMode.FULL.value) -> AppTest:
+    """A page, rendered. Full by default: these tests assert on tables, and the app's own
+    default is Summary, which draws none."""
     app = AppTest.from_file(str(VIEWS_DIR / name), default_timeout=30)
+    app.session_state[STATE_KEY] = view
     if check is not None:
         app.query_params[CHECK_PARAM] = check
     app.run()
@@ -880,3 +895,44 @@ def test_the_check_parameter_is_consumed_so_the_switch_owns_the_choice() -> None
     """Left in the URL it would undo the next press of the switch."""
     app = run_check("single_feed_stall")
     assert CHECK_PARAM not in app.query_params
+
+
+def _page_statements(app: AppTest) -> list[str]:
+    """What the page says in its own voice: header, blurb, KPIs, notes.
+
+    Captions are excluded because the table's own caption only exists when there is a
+    table, and that is the one line Summary is meant to drop.
+    """
+    return [m.value for m in app.markdown if not m.is_caption]
+
+
+@pytest.mark.parametrize("check", MONITOR_PAGES)
+def test_summary_hides_the_table_and_keeps_the_figures(check: str) -> None:
+    """Summary shows less of the page, never different figures."""
+    page = Path(get_monitor(check).page).name
+    summary = run(page, check, view=ViewMode.SUMMARY.value)
+    full = run(page, check, view=ViewMode.FULL.value)
+    assert not summary.dataframe
+    assert len(full.dataframe) == 1
+    assert _page_statements(summary) == _page_statements(full)
+
+
+def test_summary_still_states_the_snapshot() -> None:
+    """Hard rule 6 holds in both modes."""
+    app = run("10_data_arriving.py", "dataset_stall", view=ViewMode.SUMMARY.value)
+    assert "Snapshot 2026-08-21" in text_of(app)
+
+
+@pytest.mark.parametrize("check", SNAPSHOT_PAGES)
+def test_summary_hides_the_table_on_a_snapshot_page(check: str) -> None:
+    """The snapshot pages keep their figures and charts; only the table goes.
+
+    Their tables differ in shape — one is behind a button, one is split across tabs — so
+    this asserts what Summary leaves out rather than counting what Full draws.
+    """
+    page = Path(get_monitor(check).page).name
+    summary = run(page, check, view=ViewMode.SUMMARY.value)
+    assert not summary.exception, [e.value for e in summary.exception]
+    assert not summary.dataframe
+    # Hard rule 6: a data page states its snapshot in either mode.
+    assert "Snapshot" in text_of(summary)

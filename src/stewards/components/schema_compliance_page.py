@@ -29,7 +29,7 @@ import streamlit as st
 from stewards.api import repository
 from stewards.api.errors import ApiError
 from stewards.api.models import CustomPropertyResponse, CustomPropertySummary
-from stewards.components import layout, theme
+from stewards.components import layout, nav, theme
 from stewards.components.errors import render_api_error
 from stewards.components.filters import ALL, FilterState
 from stewards.components.incident_table import render_table
@@ -418,10 +418,13 @@ def render_schema_compliance_page(monitor: Monitor) -> None:
     render_stats(monitor, rows)
     render_summary_chart(monitor, rows)
 
-    feeds_tab, properties_tab = st.tabs(["Feeds", "Properties"])
-    with feeds_tab:
-        render_feeds(monitor, rows, properties_reported=snapshot.custom_properties is not None)
-    with properties_tab:
-        render_properties(monitor, snapshot.custom_properties)
+    if nav.shows_table():
+        feeds_tab, properties_tab = st.tabs(["Feeds", "Properties"])
+        with feeds_tab:
+            render_feeds(
+                monitor, rows, properties_reported=snapshot.custom_properties is not None
+            )
+        with properties_tab:
+            render_properties(monitor, snapshot.custom_properties)
 
     layout.render_footer(monitor.query, actions=NO_ACTIONS)

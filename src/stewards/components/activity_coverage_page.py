@@ -24,7 +24,7 @@ from stewards import geography
 from stewards.api import repository
 from stewards.api.errors import ApiError
 from stewards.api.models import ActivityCoverageSummary, TopActivity
-from stewards.components import layout, map_chart, theme
+from stewards.components import layout, map_chart, nav, theme
 from stewards.components.errors import render_api_error
 from stewards.components.incident_table import render_table
 from stewards.components.loading import loading
@@ -169,7 +169,11 @@ def render_map_section(monitor: Monitor, rows: Sequence[ActivityRow]) -> None:
         attribution=boundaries.attribution,
         empty_message="No local authority reports this activity in this snapshot.",
         controls=lambda: render_filters(monitor, rows),
-        after=lambda focus: render_table_section(monitor, rows, focus),
+        after=(
+            (lambda focus: render_table_section(monitor, rows, focus))
+            if nav.shows_table()
+            else None
+        ),
     )
 
 

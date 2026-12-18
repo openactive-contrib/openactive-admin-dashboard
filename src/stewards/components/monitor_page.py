@@ -9,10 +9,10 @@ import streamlit as st
 from stewards.api import repository
 from stewards.api.errors import ApiError
 from stewards.api.models import Incident
-from stewards.components import layout
+from stewards.components import layout, nav
 from stewards.components.email_draft import render_email_draft
 from stewards.components.errors import render_api_error
-from stewards.components.filters import render_filters
+from stewards.components.filters import FilterState, render_filters
 from stewards.components.incident_table import column_config, render_monitor_table
 from stewards.components.loading import loading
 from stewards.components.row_dialog import render_row_dialog
@@ -89,7 +89,7 @@ def render_monitor_page(monitor: Monitor) -> None:
     rows = transforms.expand(monitor, incidents)
 
     with filter_slot:
-        state = render_filters(monitor, rows)
+        state = render_filters(monitor, rows) if nav.shows_table() else FilterState()
 
     shown = transforms.sort_rows(
         monitor,
@@ -115,31 +115,31 @@ def render_monitor_page(monitor: Monitor) -> None:
         # shows, and a filter narrowing the table must not appear to move it.
         render_figure(monitor, trend, transforms.snapshot_total(monitor, rows))
 
-    st.caption(
-        f"{len(shown):,} of {len(rows):,} rows shown across "
-        f"{len(transforms.unique_incidents(shown)):,} of {len(incidents):,} incidents. "
-        "Select a row to open it."
-    )
-    selected = render_monitor_table(
-        monitor, frame, tones, rag_columns=transforms.rag_columns(monitor)
-    )
-    snapshot_date = page.meta.snapshot_date
+    if nav.shows_table():
+        st.caption(
+            f"{len(shown):,} of {len(rows):,} rows shown across "
+            f"{len(transforms.unique_incidents(shown)):,} of {len(incidents):,} incidents. "
+            "Select a row to open it."
+        )
+        selected = render_monitor_table(
+            monitor, frame, tones, rag_columns=transforms.rag_columns(monitor)
+        )
+        snapshot_date = page.meta.snapshot_date
 
-    def render(row: transforms.Row) -> None:
-        # The detail table (what's wrong) first, then the email about it.
-        render_row_detail(monitor, row.incident)
-        render_email_draft(monitor, row.incident, snapshot_date)
+        def render(row: transforms.Row) -> None:
+            # The detail table (what's wrong) first, then the email about it.
+            render_row_detail(monitor, row.incident)
+            render_email_draft(monitor, row.incident, snapshot_date)
 
-    render_row_dialog(
-        shown,
-        lambda row: _row_id(monitor, row),
-        selected,
-        key=f"dialog_{monitor.id}",
-        table_key=f"table_{monitor.id}",
-        title=lambda row: row.incident.publisher_name or row.incident.publisher_id,
-        render=render,
-    )
-
+        render_row_dialog(
+            shown,
+            lambda row: _row_id(monitor, row),
+            selected,
+            key=f"dialog_{monitor.id}",
+            table_key=f"table_{monitor.id}",
+            title=lambda row: row.incident.publisher_name or row.incident.publisher_id,
+            render=render,
+        )
     layout.render_footer(monitor.query)
 
 

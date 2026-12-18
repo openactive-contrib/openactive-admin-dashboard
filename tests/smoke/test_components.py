@@ -30,13 +30,19 @@ from stewards.monitors.view_mode import STATE_KEY, ViewMode, chosen
 SNAPSHOT = date(2026, 8, 21)
 
 
-def run(script, *args: object) -> AppTest:
+def run(script, *args: object, view: str | None = ViewMode.FULL.value) -> AppTest:
     """Run a component as a one-off Streamlit script.
 
     `from_function` re-executes the function's own source, so its body must import what it
     needs and its signature annotations must be strings.
+
+    Full by default: these tests assert on tables, and the app's own default is Summary,
+    which draws none. Pass `view=None` to let the switch itself decide, as the sidebar
+    tests do.
     """
     app = AppTest.from_function(script, args=args, default_timeout=30)
+    if view is not None:
+        app.session_state[STATE_KEY] = view
     app.run()
     assert not app.exception, [e.value for e in app.exception]
     return app
@@ -436,7 +442,7 @@ def test_a_section_with_only_warnings_shows_an_amber_dot() -> None:
 
 
 def test_the_sidebar_offers_both_views_and_opens_on_summary() -> None:
-    app = run(_sidebar_script)
+    app = run(_sidebar_script, view=None)
     switch = app.sidebar.segmented_control[0]
     assert list(switch.options) == ["Summary", "Full"]
     assert switch.value == "Summary"
@@ -444,7 +450,7 @@ def test_the_sidebar_offers_both_views_and_opens_on_summary() -> None:
 
 def test_choosing_full_is_what_the_pages_read_back() -> None:
     """The switch owns the choice; `nav.view` is how a page asks what it was."""
-    app = run(_sidebar_script)
+    app = run(_sidebar_script, view=None)
     app.sidebar.segmented_control[0].set_value("Full").run()
     assert app.session_state[STATE_KEY] == "Full"
 

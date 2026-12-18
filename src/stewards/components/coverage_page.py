@@ -27,7 +27,7 @@ from stewards import geography
 from stewards.api import repository
 from stewards.api.errors import ApiError
 from stewards.api.models import CoverageSnapshot
-from stewards.components import layout, map_chart, theme
+from stewards.components import layout, map_chart, nav, theme
 from stewards.components.errors import render_api_error
 from stewards.components.filters import ALL, FilterState
 from stewards.components.incident_table import render_table
@@ -247,5 +247,6 @@ def render_coverage_page(monitor: Monitor) -> None:
     render_stats(monitor, response.data)
     render_summary_chart(monitor, response.data)
     render_la_map(monitor, response.data)
-    render_mappings_section(monitor)
+    if nav.shows_table():
+        render_mappings_section(monitor)
     layout.render_footer(monitor.query, actions=NO_ACTIONS)

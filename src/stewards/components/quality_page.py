@@ -21,7 +21,7 @@ import streamlit as st
 from stewards.api import repository
 from stewards.api.errors import ApiError
 from stewards.api.models import FeedQualitySummary
-from stewards.components import layout, theme
+from stewards.components import layout, nav, theme
 from stewards.components.errors import render_api_error
 from stewards.components.filters import ALL, FilterState
 from stewards.components.incident_table import render_table
@@ -214,40 +214,42 @@ def render_quality_page(monitor: Monitor) -> None:
     render_summary_charts(monitor, response.summary)
 
     rows = quality.build_rows(response.data)
-    state = render_filters(monitor, rows)
-    shown = quality.sort_rows(
-        monitor,
-        quality.apply_filters(
-            rows,
-            search=state.search,
-            selections=state.selections,
-            issues_only=state.past_threshold_only,
-        ),
-    )
+    if nav.shows_table():
+        state = render_filters(monitor, rows)
+        shown = quality.sort_rows(
+            monitor,
+            quality.apply_filters(
+                rows,
+                search=state.search,
+                selections=state.selections,
+                issues_only=state.past_threshold_only,
+            ),
+        )
 
-    st.caption(
-        f"{len(shown):,} of {len(rows):,} feeds shown. Feeds are grouped by dataset and the "
-        "datasets ordered by their mean quality score, highest first. Select a row to open it."
-    )
-    selected = render_table(
-        quality.to_dataframe(monitor, shown),
-        quality.tone_frame(monitor, shown),
-        columns=monitor.columns,
-        rag_columns=transforms.rag_columns(monitor),
-        key=f"table_{monitor.id}",
-        empty_message=(
-            "No feeds match these filters in this snapshot. Clear the filters to see the "
-            "whole fleet."
-        ),
-    )
-    render_row_dialog(
-        shown,
-        lambda row: f"{row.dataset_key}:{row.feed_id}",
-        selected,
-        key=f"dialog_{monitor.id}",
-        table_key=f"table_{monitor.id}",
-        title=lambda row: f"Assessment · {row.feed_name}",
-        render=lambda row: render_row_detail(monitor, row),
-    )
+        st.caption(
+            f"{len(shown):,} of {len(rows):,} feeds shown. Feeds are grouped by dataset and "
+            "the datasets ordered by their mean quality score, highest first. Select a row "
+            "to open it."
+        )
+        selected = render_table(
+            quality.to_dataframe(monitor, shown),
+            quality.tone_frame(monitor, shown),
+            columns=monitor.columns,
+            rag_columns=transforms.rag_columns(monitor),
+            key=f"table_{monitor.id}",
+            empty_message=(
+                "No feeds match these filters in this snapshot. Clear the filters to see "
+                "the whole fleet."
+            ),
+        )
+        render_row_dialog(
+            shown,
+            lambda row: f"{row.dataset_key}:{row.feed_id}",
+            selected,
+            key=f"dialog_{monitor.id}",
+            table_key=f"table_{monitor.id}",
+            title=lambda row: f"Assessment · {row.feed_name}",
+            render=lambda row: render_row_detail(monitor, row),
+        )
 
     layout.render_footer(monitor.query)

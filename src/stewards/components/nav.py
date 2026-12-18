@@ -207,6 +207,11 @@ def view() -> view_mode.ViewMode:
     return view_mode.chosen(st.session_state.get(view_mode.STATE_KEY))
 
 
+def shows_table() -> bool:
+    """Whether this page draws its table, as the sidebar switch has it."""
+    return view_mode.shows_table(view())
+
+
 def page_for(key: str) -> StreamlitPage | None:
     """Look up a built page by monitor id, or by `overview`/`publisher_notifications`/
     `ecosystem_growth`/`kpis`/`notebooks`. A monitor id gives its section's page."""
