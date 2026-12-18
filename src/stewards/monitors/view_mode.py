@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from stewards.monitors.registry import Group
+
 #: Where the choice is remembered, so it holds as the steward moves between pages.
 STATE_KEY = "view_mode"
 
@@ -41,3 +43,18 @@ def chosen(remembered: str | None) -> ViewMode:
 def shows_table(mode: ViewMode) -> bool:
     """Whether the page draws its table. The one thing the switch decides."""
     return mode is ViewMode.FULL
+
+
+#: The sections Summary leaves out: the fault and quality checks, which are read by the
+#: people who work in them. Coverage stays — both its monitors are informational, and its
+#: pages are maps and headline figures rather than a queue of things to fix.
+TECHNICAL_GROUPS = frozenset({Group.AVAILABILITY, Group.CONTENT, Group.QUALITY})
+
+
+def shows_group(group: Group, mode: ViewMode) -> bool:
+    """Whether a sidebar section is built at all.
+
+    Summary leaves the technical sections out, so a reader is not offered pages they have
+    no use for. Nothing else is hidden, and Full restores every one of them.
+    """
+    return mode is ViewMode.FULL or group not in TECHNICAL_GROUPS

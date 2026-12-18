@@ -117,8 +117,14 @@ def build_navigation() -> StreamlitPage:
         ("kpis", _pages["kpis"]),
     ]
 
+    # Summary leaves the technical sections out, so the page set itself is smaller. The
+    # switch is drawn later, by `render_sidebar`, but its choice is in session state from
+    # the run before, so flipping it rebuilds the navigation on the rerun that follows.
+    mode = view()
     monitors_section: list[tuple[str, StreamlitPage]] = []
     for group in groups():
+        if not view_mode.shows_group(group, mode):
+            continue
         page = st.Page(APP_DIR / GROUP_PAGES[group], title=group.value)
         # Every check in the section resolves to its page, so an overview tile still links
         # to a check by id; `switch_to` opens the page with that check showing.
@@ -128,7 +134,8 @@ def build_navigation() -> StreamlitPage:
         key = group.name.lower()
         _groups[key] = group
         monitors_section.append((key, page))
-    _sections[MONITORS_SECTION] = monitors_section
+    if monitors_section:
+        _sections[MONITORS_SECTION] = monitors_section
 
     _pages["notebooks"] = st.Page(APP_DIR / NOTEBOOKS_PAGE, title="Documentation")
     _sections[REFERENCE_SECTION] = [("notebooks", _pages["notebooks"])]

@@ -1898,3 +1898,18 @@ def test_the_overview_routes_into_the_notification_list() -> None:
     links = {link.proto.label: link.proto for link in app.get("page_link")}
     assert "Open the notification list" in links
     assert links["Open the notification list"].page.endswith("publisher_notifications")
+
+
+def test_summary_builds_a_sidebar_without_the_technical_sections() -> None:
+    """The switch changes the page set, not just what each page draws."""
+    summary = run(_sidebar_script, view=ViewMode.SUMMARY.value)
+    full = run(_sidebar_script, view=ViewMode.FULL.value)
+    labels = {link.proto.label for link in summary.get("page_link")}
+    assert "Is data arriving?" not in labels
+    assert "Is the data sound?" not in labels
+    assert "Is the data good?" not in labels
+    # What do we cover? is a measurement, so it stays; so does everything outside Monitors.
+    assert "What do we cover?" in labels
+    assert "Monitor overview" in labels
+    assert "Documentation" in labels
+    assert {link.proto.label for link in full.get("page_link")} > labels
